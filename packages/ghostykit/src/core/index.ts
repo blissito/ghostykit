@@ -23,7 +23,17 @@ export {
 export { formatHumanDate, humanizeDates, type HumanDateOptions } from "./dates";
 export { applyJsonPatch, type PatchOp } from "./jsonPatch";
 export { extractBlocks, isNarration, narrationToMarkdown, splitNarration, type TextBlock } from "./narration";
-export { cleanReplyOption, extractReplyOptions, type ReplyOptions } from "./options";
+export {
+  ASK_USER_MAX_OPTIONS,
+  cleanReplyOption,
+  extractAskUser,
+  extractReplyOptions,
+  resolveReplyOptions,
+  stripAskUser,
+  type AskUser,
+  type ReplyOptions,
+  type ResolvedReplyOptions,
+} from "./options";
 export {
   TOOL_VERBS_EN,
   TOOL_VERBS_ES,

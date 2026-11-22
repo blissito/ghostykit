@@ -115,6 +115,14 @@ default arrow and square), `references` / `onReferencesChange`, `placeholder`, `
 AG-UI event), `onSend`. The agent's shared state (`STATE_SNAPSHOT` + `STATE_DELTA`) is
 `pilot.state.agentState`, and each turn's `CUSTOM` events are `turn.custom`.
 
+**Reply options.** When the last answer ends with a closed ```` ```ask-user ```` block
+(`{"question":"…","options":["A","B"]}`, up to 9 options, same format as Ghosty Teams) or with a short
+offer list («Si quieres, puedo:» + 2–5 bullets), its options become buttons; a click sends that text
+(`features.replyOptions: false` turns it off). The parsers are pure (`extractAskUser`, `stripAskUser`,
+`resolveReplyOptions` in `ghostykit/core`) and the buttons work outside `<Piloto>`:
+`<ReplyChoices options={["Yes", "No"]} question="Ship it?" onChoose={(text) => send(text)} />`
+(also `numbered`, `disabled`, `className`, `buttonClassName`, `questionClassName`, `ariaLabel`).
+
 Subagents (`state.subagents.tasks`) are `pilot.subagents`; `pilot.stopSubagent(id)` stops one, and
 `<Subagents pilot={pilot} />` is a ready-made bar ("2 agents working", one row each, *Stop*). A
 message the server can't take while a run is live (`409 run_active`) waits in `pilot.state.queued`

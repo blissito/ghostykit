@@ -1,15 +1,16 @@
 // Las burbujas del hilo. PORTADAS de Ghosty Studio (`Bubble` de `ChatView.tsx`, `TurnFooter.tsx`,
 // `OpcionesDeRespuesta.tsx`, `MessageUsageStats.tsx`) con el MISMO markup y clases. Lo propio de cada
 // app bajo la respuesta llega por `renderDeliveries` (en <Piloto>, de los plugins).
-import { ArrowUpRight, Check, Coins, Copy, Gauge, RotateCcw } from "lucide-react";
+import { Check, Coins, Copy, Gauge, RotateCcw } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { extractBlocks, splitNarration, type TextBlock } from "../core/narration";
-import { cleanReplyOption, extractReplyOptions, type ReplyOptions } from "../core/options";
+import { cleanReplyOption, extractAskUser, resolveReplyOptions, stripAskUser, type ReplyOptions } from "../core/options";
 import { systemNoteOf } from "../core/text";
 import type { Turn, Usage } from "../core/types";
 import { DecisionLines } from "./ConfirmCard";
 import { TurnContext, usePiloto } from "./context";
 import { Markdown } from "./Markdown";
+import { ReplyChoices } from "./ReplyChoices";
 import { AgentSteps, Narration } from "./Steps";
 import { useTextAtPace } from "./TextAtPace";
 
@@ -106,29 +107,9 @@ export function CopyUserMessage({ text }: { text: string }) {
   );
 }
 
-/** Las opciones finales de la última respuesta como botones: un clic las manda como tu mensaje. */
+/** Las opciones finales de la última respuesta como botones (forma vieja; hoy es `ReplyChoices`). */
 export function ReplyOptionButtons({ options, onPick }: { options: ReplyOptions; onPick: (text: string) => void }) {
-  const { strings: t } = usePiloto();
-  return (
-    <ul className="mt-3 flex flex-col gap-2" aria-label={t.replyOptions}>
-      {options.items.map((item, i) => {
-        const clean = cleanReplyOption(item);
-        return (
-          <li key={i} style={{ animation: "gs-tramo 400ms linear both" }}>
-            <button
-              type="button"
-              onClick={() => onPick(clean)}
-              className="group flex w-full cursor-pointer items-center gap-3 rounded-xl border border-border-primary bg-background-primary px-4 py-2.5 text-left font-sans text-sm text-text-primary transition-colors hover:border-brand-300 hover:bg-background-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
-            >
-              {options.numbered && <span className="shrink-0 tabular-nums text-text-tertiary">{i + 1}.</span>}
-              <span className="min-w-0 flex-1">{clean}</span>
-              <ArrowUpRight className="h-4 w-4 shrink-0 text-text-tertiary transition-colors group-hover:text-text-primary" />
-            </button>
-          </li>
-        );
-      })}
-    </ul>
-  );
+  return <ReplyChoices options={options.items.map(cleanReplyOption)} numbered={options.numbered} onChoose={onPick} />;
 }
 
 /** Tokens del turno, qué tanto del contexto se llevó y cuánto costó. */
@@ -235,9 +216,12 @@ function AgentBody({ turn, live, onRetry, onOption, showUsage, showCopy, showDur
   // Cerrado y sin pasos esperando aprobación: si acabó en un paso, lo último que dijo es la respuesta.
   const closed = !live && !turn.tools?.some((x) => x.status === "pending");
   const narrated = narration ? splitNarration(extracted.text, extracted.cuts, closed) : { steps: [] as string[], rest: extracted.text };
-  const visible = narrated.rest;
-  // «Si quieres, puedo: …» al final de la última respuesta → botones.
-  const options = onOption && !live && visible ? extractReplyOptions(visible) : null;
+  // Bloque ask-user (manda) o «Si quieres, puedo: …» al final de la última respuesta → botones.
+  const options = onOption && !live && narrated.rest ? resolveReplyOptions(narrated.rest) : null;
+  // El bloque ```ask-user``` nunca se ve como código: aun a medias sale de la burbuja. En una respuesta
+  // vieja (sin botones) su pregunta se queda como texto, para que el hilo se siga entendiendo.
+  const ask = !options && !live ? extractAskUser(narrated.rest) : null;
+  const visible = [stripAskUser(narrated.rest), ask?.question ?? ""].filter(Boolean).join("\n\n");
   return (
     <div className="gc-msg-agent min-w-0 max-w-[90%]">
       {turn.thought && (
@@ -253,7 +237,7 @@ function AgentBody({ turn, live, onRetry, onOption, showUsage, showCopy, showDur
       {options ? (
         <>
           {options.before && <AnswerText text={options.before} live={live} />}
-          <ReplyOptionButtons options={options} onPick={onOption!} />
+          <ReplyChoices options={options.options} question={options.question} numbered={options.numbered} onChoose={onOption!} />
         </>
       ) : (
         // Cada tramo nuevo tras una herramienta monta su propio ritmo (empieza de cero).
