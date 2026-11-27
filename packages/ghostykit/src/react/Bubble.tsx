@@ -42,7 +42,7 @@ export function UserBubble({ turn }: { turn: Turn }) {
   const inBubble = atts.filter((a) => (a.mimeType.startsWith("image/") && (a.data || a.url)) || (a.mimeType.startsWith("audio/") && a.url));
   const docs = atts.filter((a) => !inBubble.includes(a));
   return (
-    <div className="group/msg flex flex-col items-end gap-1">
+    <div className="group/msg flex flex-col items-end gap-[2px]">
       {docs.length > 0 && (
         <div className="mb-1 flex max-w-[75%] flex-wrap justify-end gap-2">
           {docs.map((a, i) => (

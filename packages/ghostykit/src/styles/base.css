@@ -13,8 +13,9 @@
 
 .piloto {
   --piloto-font: "Inter", "Inter Fallback", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
-  /* La prosa de las respuestas: serif, como claude.ai (en Apple sale New York). */
-  --piloto-font-prose: ui-serif, "New York", "Iowan Old Style", Georgia, Cambria, "Times New Roman", serif;
+  /* La prosa de las respuestas: la misma sans de la app (Brenda/bliss, 26-nov-2026: la serif cansaba
+     en respuestas largas). Quien quiera serif la pone aquí. */
+  --piloto-font-prose: var(--piloto-font);
   --piloto-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   /* El reloj y el sello del pase de permiso. */
   --piloto-font-display: "Big Shoulders Stencil Display", Impact, "Arial Narrow", sans-serif;
@@ -45,7 +46,8 @@
   --piloto-warning: #ffd36e;
   --piloto-warning-ink: #191a20;
   --piloto-focus: #8483e0;
-  --piloto-user-bubble: #f0f0f4;
+  /* Lavanda muy suave de la marca, mezclada con el fondo (en oscuro sale lavanda oscuro). */
+  --piloto-user-bubble: color-mix(in srgb, var(--piloto-accent) 13%, var(--piloto-bg));
   --piloto-user-text: #191a20;
   --piloto-composer-bg: #ffffff;
 
@@ -94,7 +96,7 @@
   --piloto-inverse: #ececf1;
   --piloto-border: #2c2d36;
   --piloto-border-2: #24252d;
-  --piloto-user-bubble: #2a2b33;
+  --piloto-user-bubble: color-mix(in srgb, var(--piloto-accent) 13%, var(--piloto-bg));
   --piloto-user-text: #ececf1;
   --piloto-composer-bg: #16171d;
   --piloto-shadow-input: 0 12px 32px -16px rgb(0 0 0 / 0.6);
@@ -301,7 +303,7 @@
   --piloto-inverse: #ececf1;
   --piloto-border: #2c2d36;
   --piloto-border-2: #24252d;
-  --piloto-user-bubble: #2a2b33;
+  --piloto-user-bubble: color-mix(in srgb, var(--piloto-accent) 13%, var(--piloto-bg));
   --piloto-user-text: #ececf1;
   --piloto-composer-bg: #16171d;
   --piloto-shadow-input: 0 12px 32px -16px rgb(0 0 0 / 0.6);
@@ -470,13 +472,37 @@
 .piloto .ghosty-md img { max-width: 100%; height: auto; display: block; margin: 0.5rem 0; border-radius: 0.5rem; border: 1px solid var(--piloto-border); }
 /* El hilo del CRM (drawer del tablero, /crm): la burbuja del agente es blanca (o ámbar si
 
-/* La prosa de las respuestas: serif 16/24 (claude.ai usa su serif). La narración, igual, un punto menor. */
+/* La prosa de las respuestas: 15.5/24 en la letra de prosa; la narración igual, un punto menor.
+   Ritmo vertical (Brenda, 26-nov-2026, con base en Butterick): UNA sola unidad de separación,
+   0.75em ≈ medio renglón, para párrafos, listas y citas; dentro de una lista 0.3em para que se lea
+   como bloque, y la frase que la presenta queda pegada. Los títulos, más aire arriba que abajo. */
 .piloto .gs-prosa .ghosty-md,
-.piloto .gs-narracion { font-family: var(--piloto-font-prose); font-size: 16px; line-height: 24px; }
-.piloto .gs-narracion { font-size: 15px; line-height: 22px; }
+.piloto .gs-narracion { font-family: var(--piloto-font-prose); font-size: 15.5px; line-height: 24px; letter-spacing: -0.005em; }
+.piloto .gs-narracion { font-size: 14.5px; line-height: 22px; letter-spacing: normal; }
 .piloto .gs-prosa .ghosty-md li { line-height: 24px; }
-.piloto .gs-prosa .ghosty-md p { margin-bottom: 0.9rem; }
-.piloto .gs-prosa .ghosty-md p:last-child { margin-bottom: 0; }
+.piloto .gs-prosa .ghosty-md p { margin: 0 0 0.75em; }
+.piloto .gs-prosa .ghosty-md p:has(+ ul, + ol) { margin-bottom: 0.25em; }
+.piloto .gs-prosa .ghosty-md :is(ul, ol) { margin: 0 0 0.75em; padding-left: 0; }
+.piloto .gs-prosa .ghosty-md li { padding: 0 0 0 1.4em; margin: 0 0 0.3em; }
+.piloto .gs-prosa .ghosty-md ul > li::before { left: 0.45em; }
+.piloto .gs-prosa .ghosty-md ol > li::before { left: 0; font-variant-numeric: tabular-nums; }
+/* Listas anidadas: sangran desde el texto del padre y arrancan pegadas a él. */
+.piloto .gs-prosa .ghosty-md li :is(ul, ol) { margin: 0.25em 0 0; }
+.piloto .gs-prosa .ghosty-md li > p { margin-bottom: 0.25em; }
+.piloto .gs-prosa .ghosty-md :is(h1, h2, h3, h4) { margin: 1.25em 0 0.35em; line-height: 1.35; letter-spacing: -0.01em; }
+.piloto .gs-prosa .ghosty-md h1 { font-size: 1.25em; }
+.piloto .gs-prosa .ghosty-md h2 { font-size: 1.12em; }
+.piloto .gs-prosa .ghosty-md :is(h3, h4) { font-size: 1em; }
+.piloto .gs-prosa .ghosty-md :is(h1, h2, h3, h4):first-child { margin-top: 0; }
+.piloto .gs-prosa .ghosty-md hr { margin: 1.25em 0; border-color: var(--piloto-border); }
+.piloto .gs-prosa .ghosty-md blockquote { margin: 0 0 0.75em; padding-left: 0.9em; border-left-width: 3px; color: var(--piloto-text-2); }
+/* El último bloque no deja hueco debajo (lo da la separación entre mensajes). */
+.piloto .gs-prosa .ghosty-md :is(p, ul, ol, blockquote, li):last-child { margin-bottom: 0; }
+
+/* Lo que escribe la persona, del MISMO tamaño que la respuesta del agente. «Copiar» queda pegado
+   debajo de la burbuja y se come parte del hueco (sólo se ve al pasar el cursor). */
+.piloto .gc-msg-user { font-size: 15.5px; line-height: 24px; }
+.piloto .gc-msg-user ~ button:last-child { margin-bottom: -10px; }
 .piloto .piloto-narration-text code { background: var(--piloto-surface-2); padding: 0.05rem 0.3rem; border-radius: 0.25rem; font-size: 0.85em; font-family: var(--piloto-font-mono); }
 .piloto .piloto-narration-text strong { font-weight: 600; color: var(--piloto-text); }
 .piloto .piloto-narration-text a { color: var(--piloto-accent-strong); text-decoration: underline; text-underline-offset: 2px; }

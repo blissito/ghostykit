@@ -666,7 +666,7 @@ export const Piloto = forwardRef<PilotoHandle, PilotoProps>(function Piloto(prop
               onKeyDown={(e) => ["ArrowUp", "PageUp", "Home"].includes(e.key) && release()}
               className="gs-scroll relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden"
             >
-              <div ref={column} className="mx-auto flex w-full max-w-[784px] flex-col gap-6 px-4 py-8 sm:px-6">
+              <div ref={column} className="mx-auto flex w-full max-w-[784px] flex-col gap-4 px-4 py-8 sm:px-6">
                 {plugins.aboveThread.length > 0 && <Views items={plugins.aboveThread} ctx={ctx} styled={plugins.ghostykitStyled} />}
                 {state.history?.hasMoreBefore && (external || props.loadOlder) && (
                   <button
@@ -682,7 +682,12 @@ export const Piloto = forwardRef<PilotoHandle, PilotoProps>(function Piloto(prop
                   const isLast = i === turns.length - 1;
                   const live = busy && isLast;
                   return (
-                    <div key={i - olderCount} data-turn={i - olderCount}>
+                    // Dos mensajes seguidos de la persona van casi juntos, como en cualquier app de mensajería.
+                    <div
+                      key={i - olderCount}
+                      data-turn={i - olderCount}
+                      className={turn.role === "user" && turns[i - 1]?.role === "user" ? "-mt-[10px]" : undefined}
+                    >
                       {turn.role === "user" ? (
                         <>
                           <UserBubble turn={turn} />
