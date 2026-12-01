@@ -13,6 +13,8 @@ between.
 
 > El piloto de tu app, no el copiloto: tú no manejas, vas de pasajero y le dices a dónde ir. Es el chat de Ghosty, probado en producción, como biblioteca. Español por default, inglés incluido.
 
+Coding agents: read `node_modules/ghostykit/AGENTS.md` (ships with each version).
+
 **[Open the playground →](https://blissito.github.io/ghostykit/)** (a fake backend, a real chat)
 
 ![The permission pass: the agent asks before running a cron](https://raw.githubusercontent.com/blissito/ghostykit/main/docs/screenshots/ghosty-light-desktop-2-permission.png)
