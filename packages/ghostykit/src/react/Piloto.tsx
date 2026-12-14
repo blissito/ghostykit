@@ -330,6 +330,9 @@ export const Piloto = forwardRef<PilotoHandle, PilotoProps>(function Piloto(prop
   const following = useRef(true);
   const touchY = useRef<number | null>(null);
   const [atBottom, setAtBottom] = useState(true);
+  // La lista de mensajes no existe mientras dice «Abriendo la conversación…» (ni en el inicio vacío): los efectos
+  // que se amarran a `scroller`/`column` se vuelven a correr cuando aparece, o el hilo abre a la mitad.
+  const mounted = turns.length > 0 || state.turnStartedAt != null;
   const message = (n: number) => scroller.current?.querySelector<HTMLElement>(`[data-turn="${n}"]`) ?? null;
 
   // Al anteponer mensajes viejos, lo que se veía se queda en su lugar.
@@ -401,7 +404,7 @@ export const Piloto = forwardRef<PilotoHandle, PilotoProps>(function Piloto(prop
     const a = anchor != null ? message(anchor) : null;
     if (sc && a) sc.scrollTo({ top: a.offsetTop - gapAbove(a), behavior: "smooth" });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [anchor, measureSpacer]);
+  }, [anchor, measureSpacer, mounted]);
   useEffect(() => {
     const col = column.current;
     const sc = scroller.current;
@@ -414,7 +417,7 @@ export const Piloto = forwardRef<PilotoHandle, PilotoProps>(function Piloto(prop
     ro.observe(col);
     ro.observe(sc);
     return () => ro.disconnect();
-  }, [measureSpacer]);
+  }, [measureSpacer, mounted]);
 
   const onScroll = () => {
     const el = scroller.current;
