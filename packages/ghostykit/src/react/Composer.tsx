@@ -84,6 +84,8 @@ function readInline(file: File): Promise<Attachment> {
 
 export interface ComposerProps {
   onSubmit: (text: string, attachments: Attachment[]) => void;
+  /** Hay algo sin mandar en la caja (texto o archivos), o dejó de haberlo: para que la app sepa que la persona está a medias. */
+  onDraftChange?: (pending: boolean) => void;
   onStop?: () => void;
   busy?: boolean;
   /** ¿Se puede mandar texto con el turno en vuelo? (el servidor lo mete al turno). Default sí. */
@@ -152,6 +154,7 @@ export function Composer({
   maxFiles = 8,
   maxFileMb = 25,
   icons,
+  onDraftChange,
 }: ComposerProps) {
   const sendIcon = icons?.send ?? <ArrowUp className="h-4 w-4" />;
   const stopIcon = icons?.stop ?? <Square className="h-3 w-3 fill-current" />;
@@ -438,6 +441,13 @@ export function Composer({
   };
 
   const canSend = Boolean(value.trim() || files.length > 0 || references.length > 0);
+  const pending = Boolean(value.trim() || files.length > 0), draftChange = useRef(onDraftChange);
+  draftChange.current = onDraftChange;
+  useEffect(() => {
+    if (!pending) return;
+    draftChange.current?.(true);
+    return () => draftChange.current?.(false);
+  }, [pending]);
 
   // ── PORTADO de `ChatInputCard` + `ChatInput` de Ghosty Studio: mismo markup y clases. Lo que era
   // de Ghosty (biblioteca de archivos, programar, conectores, navegador, tareas, plan) va por `extras`.

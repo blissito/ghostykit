@@ -92,6 +92,8 @@ export interface PilotoProps extends UsePilotOptions {
   /** Referencias controladas (si no, Piloto las guarda; agrégalas con `ref.addReference`). */
   references?: Reference[];
   onReferencesChange?: (refs: Reference[]) => void;
+  /** Hay algo sin mandar en la caja (texto o archivos), o dejó de haberlo. */
+  onDraftChange?: (pending: boolean) => void;
   /** Clic en un chip de referencia (resaltar la tarjeta en la app). */
   onReferenceClick?: (ref: Reference) => void;
   /**
@@ -476,6 +478,7 @@ export const Piloto = forwardRef<PilotoHandle, PilotoProps>(function Piloto(prop
         key={draft.n}
         initialValue={draft.text}
         onSubmit={send}
+        onDraftChange={props.onDraftChange}
         onStop={pilot.stop}
         busy={busy}
         canSteer={pilot.canSteer}

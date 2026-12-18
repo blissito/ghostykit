@@ -438,13 +438,14 @@ export function usePilot(transport: PilotTransport | null, opts: UsePilotOptions
     if (!t || !run) return;
     const input = baseInput();
     void t
-      .run({ ...input, forwardedProps: { ...input.forwardedProps, cancel: run } }, () => {})
-      .catch(() => {})
-      // Ya detenido, el hilo se vuelve a leer: ahí viene lo que el agente dice que quedó y qué no entró.
-      // Si la persona ya mandó otra cosa, ese run manda.
-      .then(() => { if (!ref.current.busy && transportRef.current === t) void runNow({ messages: [] }, true).catch(() => undefined); });
+      // El servidor puede contestar el cancel con el hilo ya cerrado (`MESSAGES_SNAPSHOT`, docs/protocol.md §6):
+      // ahí viene lo que el agente dice que quedó. Si la persona ya mandó otra cosa, ese run manda.
+      .run({ ...input, forwardedProps: { ...input.forwardedProps, cancel: run } }, (e) => {
+        if (e.type === "MESSAGES_SNAPSHOT" && !ref.current.busy && transportRef.current === t) commit(reduceAgUiEvent(ref.current, e as never));
+      })
+      .catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [commit, threadId, runNow]);
+  }, [commit, threadId]);
 
   const retry = useCallback(() => {
     const s = ref.current;

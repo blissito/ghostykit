@@ -142,14 +142,11 @@ describe("usePilot sobre AG-UI", () => {
       async run(input, onEvent, signal) {
         inputs.push(input);
         if (input.forwardedProps?.cancel) {
-          for (const e of events("agui-cancel.sse")) onEvent(e);
-          return;
-        }
-        // Tras el cancel se vuelve a leer el hilo (sin mensajes): el servidor ya no tiene run vivo.
-        if (inputs.length > 2 && !input.messages.length) {
-          onEvent({ type: "RUN_STARTED", threadId: input.threadId, runId: input.runId } as never);
+          // El servidor contesta el cancel con el hilo ya cerrado: lo que el agente dice que quedó.
+          const [started, ...rest] = events("agui-cancel.sse");
+          onEvent(started);
           onEvent({ type: "MESSAGES_SNAPSHOT", messages: [{ id: "u1", role: "user", content: "¿Por qué falló el monitor?" }, { id: "r1", role: "assistant", content: "Lo detuve. Nada cambió." }] } as never);
-          onEvent({ type: "RUN_FINISHED", threadId: input.threadId, runId: input.runId } as never);
+          for (const e of rest) onEvent(e);
           return;
         }
         onEvent({ type: "RUN_STARTED", threadId: input.threadId, runId: input.runId } as never);
@@ -168,9 +165,8 @@ describe("usePilot sobre AG-UI", () => {
     await act(async () => {});
     expect(pilot().state.busy).toBe(false);
     expect(inputs[1]).toMatchObject({ threadId: inputs[0].threadId, messages: [], forwardedProps: { cancel: inputs[0].runId } });
-    // Y el hilo se lee otra vez: lo que el agente dice que quedó llega sin recargar.
-    expect(inputs[2]?.messages).toEqual([]);
-    expect(inputs[2]?.forwardedProps?.cancel).toBeUndefined();
+    // Sin releer el hilo: lo que el agente dice que quedó vino en la respuesta del cancel.
+    expect(inputs).toHaveLength(2);
     expect(pilot().state.turns.at(-1)?.text).toBe("Lo detuve. Nada cambió.");
     release();
     act(() => root.unmount());

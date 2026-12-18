@@ -275,7 +275,9 @@ Example (Ghosty Studio): `GET /conversations/:sid/messages?format=agui&before=<s
   { "threadId": "th_2f1c", "runId": "run_8b02", "messages": [], "forwardedProps": { "cancel": "run_8a77" } }
   ```
   The backend stops that run (keeping what was already said) and answers
-  `RUN_STARTED` → `RUN_FINISHED {outcome: {type: "cancelled"}}`. If anyone is still reading the
+  `RUN_STARTED` → (optional `MESSAGES_SNAPSHOT`) → `RUN_FINISHED {outcome: {type: "cancelled"}}`. A
+  backend that closes the stopped turn with words of its own (what stayed, what did not make it)
+  sends the thread as `MESSAGES_SNAPSHOT` in this answer and the client shows it right away. If anyone is still reading the
   stopped run, its stream also ends with `RUN_FINISHED {outcome: {type: "cancelled"}}`. Stopping a
   run that already ended is harmless (same answer). `cancel` is the `runId` the client sent when it
   started the run.

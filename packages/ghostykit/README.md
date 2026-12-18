@@ -113,7 +113,7 @@ Other props: `features` (`attachments`, `retry`, `copy`, `usage`, `replyOptions`
 checked progress lines), `icons` (`{ send?, stop? }`: your own nodes for the composer's round button;
 default arrow and square), `references` / `onReferencesChange`, `placeholder`, `avatar`, `initialTurns`, `loadOlder`
 (earlier pages of a long thread), `forwardedProps` (extra keys for every run, e.g.
-`{permissions: "ask"}`), and the callbacks `onTurnStart`, `onTitle`, `onState`, `onEvent` (every raw
+`{permissions: "ask"}`), and the callbacks `onTurnStart`, `onTitle`, `onState`, `onDraftChange` (there is unsent text or files in the box, or no longer), `onEvent` (every raw
 AG-UI event), `onSend`. The agent's shared state (`STATE_SNAPSHOT` + `STATE_DELTA`) is
 `pilot.state.agentState`, and each turn's `CUSTOM` events are `turn.custom`.
 
