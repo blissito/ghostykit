@@ -422,8 +422,8 @@ describe("Detener con mensajes en espera", () => {
     const s = ref.current!.state;
     expect(s.queued).toEqual([]);
     expect(s.returnedDraft?.text).toBe("y la purga");
-    // Sólo salió el cancel: nadie volvió a mandar el mensaje.
-    expect(inputs.slice(3).map((i) => [i.messages.length, i.forwardedProps.cancel ? "cancel" : ""])).toEqual([[0, "cancel"]]);
+    // Salió el cancel y luego se releyó el hilo (sin mensajes): nadie volvió a mandar el mensaje.
+    expect(inputs.slice(3).map((i) => [i.messages.length, i.forwardedProps.cancel ? "cancel" : ""])).toEqual([[0, "cancel"], [0, ""]]);
     expect(el.querySelector("textarea")!.value).toBe("y la purga");
     await act(async () => root.unmount());
     el.remove();

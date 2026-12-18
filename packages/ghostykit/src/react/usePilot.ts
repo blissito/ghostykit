@@ -439,9 +439,12 @@ export function usePilot(transport: PilotTransport | null, opts: UsePilotOptions
     const input = baseInput();
     void t
       .run({ ...input, forwardedProps: { ...input.forwardedProps, cancel: run } }, () => {})
-      .catch(() => {});
+      .catch(() => {})
+      // Ya detenido, el hilo se vuelve a leer: ahí viene lo que el agente dice que quedó y qué no entró.
+      // Si la persona ya mandó otra cosa, ese run manda.
+      .then(() => { if (!ref.current.busy && transportRef.current === t) void runNow({ messages: [] }, true).catch(() => undefined); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [commit, threadId]);
+  }, [commit, threadId, runNow]);
 
   const retry = useCallback(() => {
     const s = ref.current;
