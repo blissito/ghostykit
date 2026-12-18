@@ -256,7 +256,9 @@ export function reduceAgUiEvent(prev: PilotState, e: Ev, now: number = Date.now(
         return patchAssistant(s, (t) => ({ ...t, text: t.text.slice(0, start) }));
       }
       // Un mensaje nuevo del mismo turno va en párrafo aparte.
-      const next = patchAssistant(s, (t) => ({ ...t, text: t.text && !t.text.endsWith("\n") ? `${t.text}\n\n` : t.text }));
+      // En vivo el turno toma el id de su primer mensaje de texto, el mismo que trae después en el snapshot:
+      // así lo que la app guarda por mensaje (marcas, quién) ya se encuentra antes de recargar.
+      const next = patchAssistant(s, (t) => ({ ...t, ...(id && !t.id ? { id } : {}), text: t.text && !t.text.endsWith("\n") ? `${t.text}\n\n` : t.text }));
       return { ...next, openText: id ? { id, start: next.turns[next.turns.length - 1].text.length } : null };
     }
     case "TEXT_MESSAGE_CONTENT":

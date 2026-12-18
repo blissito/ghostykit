@@ -119,6 +119,12 @@ describe("mensajes en espera (§0.7b-6)", () => {
     expect(queued).toHaveLength(1);
     expect(state.queued).toEqual([]);
   });
+  it("en vivo el turno del agente toma el id de su primer mensaje de texto", () => {
+    let s = beginSend(createPilotState(), "hola", [], 0);
+    s = reduceAgUiEvent(s, { type: "TEXT_MESSAGE_START", messageId: "r-1", role: "assistant" } as BaseEvent);
+    s = reduceAgUiEvent(s, { type: "TEXT_MESSAGE_START", messageId: "r-2", role: "assistant" } as BaseEvent);
+    expect(s.turns.at(-1)?.id).toBe("r-1");
+  });
   it("unqueue quita uno; con edit regresa a la caja y no toca a los demás", () => {
     const s = { ...createPilotState(), queued: [{ text: "uno", tries: 1 }, { text: "dos", tries: 1 }] };
     const gone = unqueue(s, 0);

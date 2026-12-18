@@ -92,7 +92,7 @@ export interface HistoryPage {
 }
 
 export interface Turn {
-  /** El id del primer mensaje AG-UI del turno (sólo los que vienen de un snapshot). */
+  /** El id del primer mensaje AG-UI del turno; en vivo, el de su primer mensaje de texto. */
   id?: string;
   role: "user" | "assistant";
   text: string;
