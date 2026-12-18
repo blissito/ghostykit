@@ -18,7 +18,11 @@ export function ReferenceChips({ references, onRemove, onActivate }: { reference
       {pointed.map((r) => (
         <div key={r.id} className="mb-2 flex">
           <span className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-brand-500/40 bg-brand-500/10 py-1 pl-2.5 pr-1 text-xs text-text-primary">
-            <Crosshair size={13} className="shrink-0 text-brand-500" />
+            {/^data:image\//.test(r.thumb ?? "") ? (
+              <img src={r.thumb} alt="" style={{ width: 22, height: 22, borderRadius: 6, objectFit: "cover", flexShrink: 0 }} />
+            ) : (
+              <Crosshair size={13} className="shrink-0 text-brand-500" />
+            )}
             <span className="shrink-0 font-semibold">{r.label}</span>
             {r.hint && <span className="truncate text-text-secondary">«{r.hint}»</span>}
             <button

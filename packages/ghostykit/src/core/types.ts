@@ -199,4 +199,6 @@ export interface Reference {
   label: string;
   prompt?: string;
   hint?: string;
+  /** Miniatura opcional de lo señalado (data URL de imagen, chica); el chip la pinta en lugar de la mira. */
+  thumb?: string;
 }
