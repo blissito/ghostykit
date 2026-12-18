@@ -18,6 +18,7 @@ export {
   stopTurn,
   subagentsOf,
   takeQueued,
+  unqueue,
   toPermission,
 } from "./reducer";
 export { formatHumanDate, humanizeDates, type HumanDateOptions } from "./dates";

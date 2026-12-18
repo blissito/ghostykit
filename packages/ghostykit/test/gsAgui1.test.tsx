@@ -6,7 +6,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it } from "vitest";
 import type { BaseEvent, RunAgentInput } from "@ag-ui/core";
-import { beginSend, createPilotState, markSubagent, queueMessage, reduceAgUiEvent, subagentsOf, takeQueued, type PilotState } from "../src/core";
+import { beginSend, createPilotState, markSubagent, queueMessage, reduceAgUiEvent, subagentsOf, takeQueued, unqueue, type PilotState } from "../src/core";
 import { Piloto, Subagents, usePilot, type Pilot } from "../src/react";
 import { PilotHttpError, type PilotTransport } from "../src/transport";
 
@@ -118,6 +118,16 @@ describe("mensajes en espera (§0.7b-6)", () => {
     const { state, queued } = takeQueued(s);
     expect(queued).toHaveLength(1);
     expect(state.queued).toEqual([]);
+  });
+  it("unqueue quita uno; con edit regresa a la caja y no toca a los demás", () => {
+    const s = { ...createPilotState(), queued: [{ text: "uno", tries: 1 }, { text: "dos", tries: 1 }] };
+    const gone = unqueue(s, 0);
+    expect(gone.queued.map((q) => q.text)).toEqual(["dos"]);
+    expect(gone.returnedDraft ?? null).toBeNull();
+    const back = unqueue(s, 1, true);
+    expect(back.queued.map((q) => q.text)).toEqual(["uno"]);
+    expect(back.returnedDraft).toEqual({ text: "dos", n: 1 });
+    expect(unqueue(s, 5)).toBe(s);
   });
 });
 
@@ -415,5 +425,7 @@ describe("Piloto: barra de subagentes y mensajes en espera", () => {
     const html = renderToString(<Piloto transport={null} pilot={pilot} />);
     expect(html).toContain("y la purga");
     expect(html).toContain("Se manda cuando termine");
+    expect(html).toContain('aria-label="Corregir"');
+    expect(html).toContain('aria-label="Quitar"');
   });
 });

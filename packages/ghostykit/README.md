@@ -128,7 +128,9 @@ offer list («Si quieres, puedo:» + 2–5 bullets), its options become buttons;
 Subagents (`state.subagents.tasks`) are `pilot.subagents`; `pilot.stopSubagent(id)` stops one, and
 `<Subagents pilot={pilot} />` is a ready-made bar ("2 agents working", one row each, *Stop*). A
 message the server can't take while a run is live (`409 run_active`) waits in `pilot.state.queued`
-and is sent when that run ends. `pilot.refresh()` asks for the thread again (when your own event bus
+and is sent when that run ends; each one has *Edit* (back to the composer) and *Remove* buttons
+(`pilot.unqueue(i, { edit })`), and `onQueue(queued)` fires whenever that list changes (to tell other
+people in a shared room). `pilot.refresh()` asks for the thread again (when your own event bus
 says something changed). To read the state outside the chat, call `usePilot(transport)` yourself and
 pass the result as `pilot`. Every piece is exported (`AgentBubble`, `AgentSteps`, `Composer`,
 `ConfirmCard`, `Markdown`, …) if you want to build your own layout.

@@ -738,9 +738,19 @@ export const Piloto = forwardRef<PilotoHandle, PilotoProps>(function Piloto(prop
                 {busy && state.stalled && <p className="text-sm text-text-tertiary">{state.stalled.message ?? t.stalled}</p>}
                 {state.queued.map((q, i) => (
                   // Esperan a que termine el run vivo (el servidor no los dejó entrar): salen solos.
-                  <div key={`q${i}`} data-queued className="flex flex-col items-end gap-1 opacity-60">
+                  <div key={`q${i}`} data-queued className="flex flex-col items-end gap-1">
+                    <div className="opacity-60">
                     <UserBubble turn={{ role: "user", text: q.text, ...(q.attachments ? { attachments: q.attachments } : {}) }} />
-                    <span className="text-xs text-text-tertiary">{t.queued}</span>
+                    </div>
+                    <span className="flex items-center gap-1 text-xs text-text-tertiary">
+                      {t.queued}
+                      <button type="button" data-queued-edit onClick={() => pilot.unqueue(i, { edit: true })} aria-label={t.queuedEdit} title={t.queuedEdit} className="flex h-6 w-6 items-center justify-center rounded-full transition hover:bg-background-secondary hover:text-text-primary">
+                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" /></svg>
+                      </button>
+                      <button type="button" data-queued-remove onClick={() => pilot.unqueue(i)} aria-label={t.queuedRemove} title={t.queuedRemove} className="flex h-6 w-6 items-center justify-center rounded-full transition hover:bg-background-secondary hover:text-text-primary">
+                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
+                      </button>
+                    </span>
                   </div>
                 ))}
                 {permissionCards}

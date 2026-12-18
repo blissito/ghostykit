@@ -18,6 +18,7 @@ import {
   stopTurn,
   subagentsOf,
   takeQueued,
+  unqueue as unqueueState,
 } from "../core/reducer";
 import type { Attachment, Decision, HistoryPage, PermissionRequest, PilotState, Reference, SubagentTask, Turn } from "../core/types";
 import { PilotHttpError, type PilotTransport } from "../transport";
@@ -58,6 +59,8 @@ export interface UsePilotOptions {
   initialPrompt?: string;
   /** Cada run que sale (analítica). */
   onSend?: (input: RunAgentInput) => void;
+  /** Cambió lo que espera turno (se formó, salió, lo quitaron o lo corrigieron): la app puede avisarle a los demás. */
+  onQueue?: (queued: PilotState["queued"]) => void;
   /** El estado del agente cambió (`STATE_SNAPSHOT` / `STATE_DELTA` ya aplicado). */
   onState?: (state: Record<string, unknown>) => void;
   /**
@@ -87,6 +90,8 @@ export interface Pilot {
   send: (text: string, attachments?: Attachment[], opts?: SendOptions) => Promise<void>;
   /** Detiene el run: corta la conexión (el servidor corta el run). */
   stop: () => void;
+  /** Quita un mensaje en espera; con `edit` regresa a la caja para corregirlo. */
+  unqueue: (index: number, opts?: { edit?: boolean }) => void;
   /** Reintenta el último mensaje. */
   retry: () => void;
   /** Contesta una tarjeta. Cuando ya están contestadas TODAS las abiertas, sale el `resume`. */
@@ -208,9 +213,11 @@ export function usePilot(transport: PilotTransport | null, opts: UsePilotOptions
 
   const commit = useCallback((next: PilotState) => {
     if (next === ref.current) return;
+    const was = ref.current.queued;
     ref.current = next;
     setState(next);
     const o = optsRef.current;
+    if (next.queued !== was && (next.queued.length || was.length)) o.onQueue?.(next.queued);
     for (const e of next.effects) {
       if (e.type === "turn-start") {
         o.onTurnStart?.();
@@ -416,6 +423,8 @@ export function usePilot(transport: PilotTransport | null, opts: UsePilotOptions
     void sendNew(text, attachments, Math.max(...queued.map((q) => q.tries)));
   };
 
+  const unqueue = useCallback((index: number, opts: { edit?: boolean } = {}) => commit(unqueueState(ref.current, index, !!opts.edit)), [commit]);
+
   const stop = useCallback(() => {
     // Dejar de leer NO detiene el run (desconectarse nunca cancela): se pide explícito.
     // `cancel` es el runId con el que se arrancó el run (docs/protocol.md §6): el que mandó este cliente
@@ -523,5 +532,5 @@ export function usePilot(transport: PilotTransport | null, opts: UsePilotOptions
   const canSteer = Boolean(transport) && (opts.steer ?? ((state.agentState.caps as { steer?: unknown } | undefined)?.steer === true));
   const subagents = useMemo(() => subagentsOf(state.agentState), [state.agentState]);
 
-  return { state, threadId, opening, send, stop, retry, respondPermission, recordDecision, expirePermission, canSteer, loadOlder, loadingOlder, subagents, stopSubagent, refresh, reconnect: refresh, continueRun, subscribe, onTurn };
+  return { state, threadId, opening, send, stop, unqueue, retry, respondPermission, recordDecision, expirePermission, canSteer, loadOlder, loadingOlder, subagents, stopSubagent, refresh, reconnect: refresh, continueRun, subscribe, onTurn };
 }

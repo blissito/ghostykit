@@ -443,6 +443,17 @@ export function queueMessage(prev: PilotState, text: string, attachments: Attach
   return { ...prev, turns, queued: [...prev.queued, { text, ...(attachments.length ? { attachments } : {}), tries }], effects: [] };
 }
 
+/** Quita un mensaje en espera. `edit`: regresa a la caja para corregirlo (como al detener). */
+export function unqueue(prev: PilotState, index: number, edit = false): PilotState {
+  const q = prev.queued[index];
+  if (!q) return prev;
+  const queued = prev.queued.filter((_, i) => i !== index);
+  const returnedDraft = edit
+    ? { text: q.text, ...(q.attachments?.length ? { attachments: q.attachments } : {}), n: (prev.returnedDraft?.n ?? 0) + 1 }
+    : prev.returnedDraft;
+  return { ...prev, queued, returnedDraft, effects: [] };
+}
+
 /** Saca los mensajes en espera (para mandarlos juntos en un run). */
 export function takeQueued(prev: PilotState): { state: PilotState; queued: PilotState["queued"] } {
   return { state: { ...prev, queued: [], effects: [] }, queued: prev.queued };

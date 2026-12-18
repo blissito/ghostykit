@@ -73,6 +73,9 @@ export interface PilotStrings {
   attachmentFailed: (name: string, reason?: string) => string;
   /** Bajo un mensaje que espera a que termine el run vivo. */
   queued: string;
+  /** Botones de un mensaje en espera. */
+  queuedEdit: string;
+  queuedRemove: string;
   /** «2 agentes trabajando». */
   subagentsWorking: (n: number) => string;
   /** Sin ninguno corriendo. */
@@ -162,6 +165,8 @@ export const STRINGS_ES: PilotStrings = {
   truncated: "La respuesta quedó incompleta.",
   attachmentFailed: (name, reason) => (reason ? `No pude leer ${name}: ${reason}` : `No pude leer ${name}`),
   queued: "Se manda cuando termine",
+  queuedEdit: "Corregir",
+  queuedRemove: "Quitar",
   subagentsWorking: (n) => (n === 1 ? "1 agente trabajando" : `${n} agentes trabajando`),
   subagentsDone: (n) => (n === 1 ? "1 agente terminó" : `${n} agentes terminaron`),
   subagentStop: "Detener",
@@ -248,6 +253,8 @@ export const STRINGS_EN: PilotStrings = {
   truncated: "The answer is incomplete.",
   attachmentFailed: (name, reason) => (reason ? `Couldn't read ${name}: ${reason}` : `Couldn't read ${name}`),
   queued: "Sends when this finishes",
+  queuedEdit: "Edit",
+  queuedRemove: "Remove",
   subagentsWorking: (n) => (n === 1 ? "1 agent working" : `${n} agents working`),
   subagentsDone: (n) => (n === 1 ? "1 agent finished" : `${n} agents finished`),
   subagentStop: "Stop",
