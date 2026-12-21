@@ -145,6 +145,12 @@ class Agent {
     this.panel.appendChild(f);
   }
 
+  /** El navegador sólo deja enfocar dentro de un iframe ajeno si la página enfoca antes el iframe. */
+  private focusFrame() {
+    this.iframe?.focus();
+    this.post({ type: "focus" });
+  }
+
   private post(msg: Record<string, unknown>) {
     const m = { source: "ghosty-host", ...msg };
     if (this.ready && this.iframe?.contentWindow) this.iframe.contentWindow.postMessage(m, this.origin);
@@ -159,7 +165,7 @@ class Agent {
       this.ready = true;
       if (this.context !== undefined) this.post({ type: "context", context: this.context });
       for (const p of this.pending.splice(0)) this.iframe.contentWindow!.postMessage(p, this.origin);
-      if (this.isOpen) this.post({ type: "focus" });
+      if (this.isOpen) this.focusFrame();
     } else if (m.type === "close") {
       this.close();
       return;
@@ -189,7 +195,7 @@ class Agent {
     this.isOpen = true;
     this.panel.dataset.open = "true";
     this.launcher?.setAttribute("aria-expanded", "true");
-    if (this.ready) this.post({ type: "focus" });
+    if (this.ready) this.focusFrame();
     this.emit("open");
   }
 
