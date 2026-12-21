@@ -72,6 +72,13 @@ export interface PilotoProps extends UsePilotOptions {
   style?: CSSProperties;
   /** Saludo del hilo vacío. */
   welcome?: ReactNode;
+  /**
+   * El primer mensaje del agente, como en un widget de soporte: con el hilo vacío llega como burbuja del
+   * agente (puntos y luego el texto al ritmo de una respuesta real) y la caja queda abajo, lista. Sólo se
+   * pinta: no viaja al servidor ni queda en el historial. Con hilo, va arriba de lo guardado y sin animar.
+   * Con `greeting`, el hilo vacío NO usa la portada (`welcome`).
+   */
+  greeting?: string;
   avatar?: ReactNode;
   placeholder?: string;
   /** Íconos del botón redondo del composer: `send` (mandar) y `stop` (detener). Default: flecha y cuadrito. */
@@ -448,7 +455,8 @@ export const Piloto = forwardRef<PilotoHandle, PilotoProps>(function Piloto(prop
   const last = turns[turns.length - 1];
   const toolRunning = busy && last?.role === "assistant" && (last.tools ?? []).some(isRunning);
   const opening = pilot.opening && turns.length === 0
-  const empty = turns.length === 0 && !busy && !opening;
+  const greetingText = props.greeting?.trim() || null;
+  const empty = turns.length === 0 && !busy && !opening && !greetingText;
   const placeholder = props.placeholder ?? (props.agentName ? t.placeholder(props.agentName) : t.placeholderDefault);
   const { upload, transcribe, voiceNoteText, accept, maxFiles, maxBytes } = plugins.attachments;
   const showFiles = features.attachments ?? Boolean(upload);
@@ -692,6 +700,16 @@ export const Piloto = forwardRef<PilotoHandle, PilotoProps>(function Piloto(prop
                     {pilot.loadingOlder ? t.loadingOlder : t.loadOlder}
                   </button>
                 )}
+                {greetingText && olderCount === 0 && (
+                  <Greeting
+                    text={greetingText}
+                    animate={!opening && turns.length === 0}
+                    suggestions={turns.length === 0 && !busy ? props.suggestions : undefined}
+                    onPick={(x) => send(x)}
+                    onPrefill={(x) => setDraftState((d) => ({ text: x, n: d.n + 1 }))}
+                    avatar={plugins.avatar ? <span {...mark(plugins.avatar.plugin)}><plugins.avatar.value ctx={ctx} turn={{ role: "assistant", text: greetingText }} /></span> : undefined}
+                  />
+                )}
                 {turns.map((turn, i) => {
                   const isLast = i === turns.length - 1;
                   const live = busy && isLast;
@@ -869,3 +887,49 @@ function TurnNotes({ turn }: { turn: Turn }) {
 }
 
 export default Piloto;
+
+/** Los milisegundos que `useTextAtPace` tarda en soltar `n` letras (~20 cada 130 ms + el último fundido). */
+const paceMs = (n: number) => Math.ceil(n / 20) * 130 + 400;
+
+/**
+ * El saludo del agente (`greeting`): puntos ~0.7 s y luego el texto con el MISMO ritmo de una respuesta
+ * (`AgentBubble` vivo). Sin `animate` (hilo con historia), de una.
+ */
+function Greeting({ text, animate, suggestions, onPick, onPrefill, avatar }: {
+  text: string;
+  animate: boolean;
+  suggestions?: string[];
+  onPick: (s: string) => void;
+  onPrefill: (s: string) => void;
+  avatar?: ReactNode;
+}) {
+  // Sólo se anima la primera vez que se ve con el hilo vacío; después queda quieto.
+  const [phase, setPhase] = useState<"dots" | "typing" | "done">(() => (animate ? "dots" : "done"));
+  useEffect(() => {
+    if (phase === "dots") {
+      const t = setTimeout(() => setPhase("typing"), 700);
+      return () => clearTimeout(t);
+    }
+    if (phase === "typing") {
+      const t = setTimeout(() => setPhase("done"), paceMs(text.length));
+      return () => clearTimeout(t);
+    }
+  }, [phase, text.length]);
+  const turn = useMemo<Turn>(() => ({ id: "ghostykit-greeting", role: "assistant", text: phase === "dots" ? "" : text }), [phase, text]);
+  return (
+    <div data-greeting="">
+      {phase === "dots" ? (
+        <div className="flex items-center py-2" aria-hidden="true">
+          <TypingDots />
+        </div>
+      ) : (
+        <AgentBubble turn={turn} live={phase === "typing"} showUsage={false} showCopy={false} showDuration={false} avatar={avatar} />
+      )}
+      {phase === "done" && suggestions?.length ? (
+        <div className="mt-3">
+          <Suggestions items={suggestions} onPick={onPick} onPrefill={onPrefill} />
+        </div>
+      ) : null}
+    </div>
+  );
+}
