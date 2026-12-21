@@ -63,6 +63,8 @@ function frameUrl(o: Opts, base: string): string | null {
   else if (o.agent && /^[a-z0-9_]{6,80}$/i.test(o.agent)) u = new URL(`/embed/a/${o.agent}`, base);
   else return null;
   if (o.lang) u.searchParams.set("lang", o.lang);
+  // El color del sitio pinta también el chat (tu burbuja, la inicial del agente).
+  if (o.color && /^#[0-9a-f]{6}$/i.test(o.color)) u.searchParams.set("color", o.color);
   return u.toString();
 }
 

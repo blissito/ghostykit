@@ -189,6 +189,8 @@ export interface AgentBubbleProps {
   narration?: boolean;
   /** El avatar del agente a la izquierda de la respuesta. */
   avatar?: ReactNode;
+  /** `false`: sin el pie (copiar, duración, reintentar). */
+  footer?: boolean;
   /** Bloques con nombre (```eb-file```) que salen del texto y se pintan como tarjetas bajo la respuesta. */
   blocks?: { langs: string[]; render: (blocks: TextBlock[], turn: Turn, live: boolean) => ReactNode };
 }
@@ -198,7 +200,9 @@ export function AgentBubble(props: AgentBubbleProps) {
   const { layout, agentName } = usePiloto();
   if (layout === "bubbles") {
     // Como un chat de soporte: el nombre arriba, la burbuja y la cara (o la inicial) abajo a la izquierda.
-    const body = <AgentBody {...props} showUsage={false} showCopy={false} showDuration={false} />;
+    // La burbuja lleva sólo lo que dijo; «Reintentar» va afuera, chiquito, como la hora en WhatsApp.
+    const body = <AgentBody {...props} onRetry={undefined} footer={false} showUsage={false} showCopy={false} showDuration={false} />;
+    const retry = props.onRetry && !props.live && turn.text ? props.onRetry : undefined;
     return (
       <TurnContext.Provider value={turn}>
         <div className="gc-agent-row flex items-end gap-2">
@@ -208,6 +212,7 @@ export function AgentBubble(props: AgentBubbleProps) {
           <div className="flex min-w-0 max-w-[85%] flex-col items-start gap-1">
             {agentName && <span className="gc-agent-name">{agentName}</span>}
             <div className="gc-agent-bubble">{body}</div>
+            {retry && <TurnFooter text={turn.text} onRetry={retry} showCopy={false} showDuration={false} />}
           </div>
         </div>
       </TurnContext.Provider>
@@ -228,7 +233,7 @@ export function AgentBubble(props: AgentBubbleProps) {
   );
 }
 
-function AgentBody({ turn, live, onRetry, onOption, showUsage, showCopy, showDuration, renderDeliveries, renderTools, renderBefore, blocks, narration = true }: AgentBubbleProps) {
+function AgentBody({ turn, live, onRetry, onOption, showUsage, showCopy, showDuration, renderDeliveries, renderTools, renderBefore, blocks, narration = true, footer = true }: AgentBubbleProps) {
   const { strings: t } = usePiloto();
   const extracted = blocks ? extractBlocks(turn.text ?? "", blocks.langs, turn.cuts) : { text: turn.text ?? "", cuts: turn.cuts, blocks: [] };
   // Cerrado y sin pasos esperando aprobación: si acabó en un paso, lo último que dijo es la respuesta.
@@ -265,7 +270,7 @@ function AgentBody({ turn, live, onRetry, onOption, showUsage, showCopy, showDur
       {renderDeliveries?.(turn, live)}
       {turn.decisions?.length ? <DecisionLines decisions={turn.decisions} /> : null}
       {showUsage && turn.usage && <UsageStats {...turn.usage} />}
-      {turn.text && !live && <TurnFooter text={turn.text} seconds={turn.seconds} onRetry={onRetry} showCopy={showCopy} showDuration={showDuration} />}
+      {footer && turn.text && !live && <TurnFooter text={turn.text} seconds={turn.seconds} onRetry={onRetry} showCopy={showCopy} showDuration={showDuration} />}
     </div>
   );
 }
