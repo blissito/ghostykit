@@ -68,6 +68,12 @@ export interface PilotoProps extends UsePilotOptions {
   theme?: PilotTheme;
   /** La piel: `ghosty` (default), `easybits`, `neutral`, o el nombre de una propia (`[data-skin]`). */
   skin?: string;
+  /**
+   * `document` (default, el de /c): la respuesta como documento. `bubbles`: como un chat de soporte en un
+   * sitio (WhatsApp, Intercom): la respuesta en burbuja con el nombre del agente arriba y su cara
+   * (`avatar`, o su inicial) a la izquierda; la tuya en el color de acento.
+   */
+  layout?: "document" | "bubbles";
   className?: string;
   style?: CSSProperties;
   /** Saludo del hilo vacío. */
@@ -158,9 +164,11 @@ export const Piloto = forwardRef<PilotoHandle, PilotoProps>(function Piloto(prop
       formatUserText: plugins.formatUserText ? (x: string) => plugins.formatUserText!(cleanUserText(x)) : cleanUserText,
       theme,
       skin: props.skin ?? "ghosty",
+      layout: props.layout ?? "document",
+      agentName: props.agentName,
       markdown: { ...plugins.markdown, ...(boundComponents ? { components: boundComponents } : {}) },
     }),
-    [strings, locale, plugins, theme, props.skin, boundComponents],
+    [strings, locale, plugins, theme, props.skin, props.layout, props.agentName, boundComponents],
   );
   const t = strings;
 
@@ -623,6 +631,7 @@ export const Piloto = forwardRef<PilotoHandle, PilotoProps>(function Piloto(prop
       {wrapAll(
       <div
         {...rootProps(theme, props.skin)}
+        data-layout={props.layout ?? "document"}
         data-busy={busy || undefined}
         className={`piloto ${plugins.className} ${props.className ?? ""}`}
         style={Object.keys(plugins.vars).length ? ({ ...plugins.vars, ...props.style } as CSSProperties) : props.style}
@@ -903,6 +912,8 @@ function Greeting({ text, animate, suggestions, onPick, onPrefill, avatar }: {
   onPrefill: (s: string) => void;
   avatar?: ReactNode;
 }) {
+  const { layout, agentName } = usePiloto();
+  const bubbles = layout === "bubbles";
   // Sólo se anima la primera vez que se ve con el hilo vacío; después queda quieto.
   const [phase, setPhase] = useState<"dots" | "typing" | "done">(() => (animate ? "dots" : "done"));
   useEffect(() => {
@@ -919,9 +930,18 @@ function Greeting({ text, animate, suggestions, onPick, onPrefill, avatar }: {
   return (
     <div data-greeting="">
       {phase === "dots" ? (
-        <div className="flex items-center py-2" aria-hidden="true">
-          <TypingDots />
-        </div>
+        bubbles ? (
+          <div className="gc-agent-row flex items-end gap-2" aria-hidden="true">
+            <div className="gc-agent-face shrink-0">{avatar ?? <span className="gc-agent-initial">{(agentName?.trim()[0] ?? "·").toUpperCase()}</span>}</div>
+            <div className="gc-agent-bubble flex items-center py-3">
+              <TypingDots />
+            </div>
+          </div>
+        ) : (
+          <div className="flex items-center py-2" aria-hidden="true">
+            <TypingDots />
+          </div>
+        )
       ) : (
         <AgentBubble turn={turn} live={phase === "typing"} showUsage={false} showCopy={false} showDuration={false} avatar={avatar} />
       )}

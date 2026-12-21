@@ -29,6 +29,11 @@ export interface PilotoConfig {
   theme: PilotTheme;
   /** La piel: `ghosty` (default), `easybits`, `neutral` o una propia (`data-skin`). */
   skin: string;
+  /** `document` (default): la respuesta como documento, como claude.ai. `bubbles`: como un chat de
+   *  soporte (WhatsApp, Intercom): la respuesta en burbuja con el nombre y la cara del agente. */
+  layout: "document" | "bubbles";
+  /** El nombre del agente (lo pinta `bubbles` sobre su burbuja). */
+  agentName?: string;
   markdown: MarkdownOptions;
 }
 
@@ -39,6 +44,7 @@ export const PilotoContext = createContext<PilotoConfig>({
   formatUserText: cleanUserText,
   theme: "light",
   skin: "ghosty",
+  layout: "document",
   markdown: {},
 });
 

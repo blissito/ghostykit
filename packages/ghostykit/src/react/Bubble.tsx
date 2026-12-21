@@ -195,6 +195,24 @@ export interface AgentBubbleProps {
 
 export function AgentBubble(props: AgentBubbleProps) {
   const { turn, avatar } = props;
+  const { layout, agentName } = usePiloto();
+  if (layout === "bubbles") {
+    // Como un chat de soporte: el nombre arriba, la burbuja y la cara (o la inicial) abajo a la izquierda.
+    const body = <AgentBody {...props} showUsage={false} showCopy={false} showDuration={false} />;
+    return (
+      <TurnContext.Provider value={turn}>
+        <div className="gc-agent-row flex items-end gap-2">
+          <div className="gc-agent-face shrink-0" aria-hidden="true">
+            {avatar ?? <span className="gc-agent-initial">{(agentName?.trim()[0] ?? "·").toUpperCase()}</span>}
+          </div>
+          <div className="flex min-w-0 max-w-[85%] flex-col items-start gap-1">
+            {agentName && <span className="gc-agent-name">{agentName}</span>}
+            <div className="gc-agent-bubble">{body}</div>
+          </div>
+        </div>
+      </TurnContext.Provider>
+    );
+  }
   const body = <AgentBody {...props} showUsage={props.showUsage ?? true} showCopy={props.showCopy ?? true} showDuration={props.showDuration ?? true} />;
   return (
     <TurnContext.Provider value={turn}>
