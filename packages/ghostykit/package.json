@@ -38,7 +38,8 @@
     "./package.json": "./package.json",
     "./fonts.css": "./dist/fonts.css",
     "./split.css": "./dist/split.css",
-    "./embed.js": "./dist/embed.js"
+    "./embed.js": "./dist/embed.js",
+    "./loader.js": "./dist/loader.js"
   },
   "files": [
     "dist",
@@ -50,7 +51,7 @@
     "*.css"
   ],
   "scripts": {
-    "build": "rm -rf dist && node scripts/build.mjs && tsc -p tsconfig.build.json && node scripts/build-css.mjs && node scripts/build-embed.mjs",
+    "build": "rm -rf dist && node scripts/build.mjs && tsc -p tsconfig.build.json && node scripts/build-css.mjs && node scripts/build-embed.mjs && node scripts/build-loader.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "prepack": "cp ../../LICENSE . && npm run build"
