@@ -715,7 +715,8 @@
 }
 
 /* ── layout="bubbles": chat de soporte en un sitio (WhatsApp, Intercom) ───────────────────────────── */
-.piloto[data-layout="bubbles"] {
+/* Con piel y tema: le gana a `.piloto[data-skin=…][data-theme=…]`, que también define la burbuja. */
+.piloto[data-layout="bubbles"][data-skin][data-theme] {
   --piloto-agent-bubble: var(--piloto-surface);
   --piloto-agent-bubble-text: var(--piloto-text);
   /* Tu burbuja, en el color del dueño. */
