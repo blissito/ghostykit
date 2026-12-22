@@ -12,6 +12,7 @@
 //   Ghosty("open") · Ghosty("close") · Ghosty("toggle") · Ghosty("expand") · Ghosty("collapse")
 //   Ghosty("send", "¿Tienen envío a Mérida?")        → abre y manda
 //   Ghosty("context", { pagina: "checkout", carrito: 3 })   → viaja con cada mensaje (AG-UI `context`)
+//   Ghosty("identify", jwt) · Ghosty("logout")      → quién es (JWT HS256 que firma tu servidor; también `data-user-token`)
 //   Ghosty("on", "turn-done", (e) => …)              → ready · open · close · expand · collapse · turn-start · turn-done
 //   Ghosty("shutdown")
 // Incrustado en vez de flotante: `<ghosty-agent agent="emb_…" mode="inline" style="height:600px"></ghosty-agent>`.
@@ -19,11 +20,11 @@
 // Atributos del <script> (o de <ghosty-agent>): `data-agent` (token), `data-frame` (URL del iframe; sin ella,
 // `<origen del script>/embed/a/<agent>`), `data-color`, `data-position` (right | left), `data-label`,
 // `data-lang` (es | en), `data-open`.
-// Protocolo con el iframe (`postMessage`): entra `{source:"ghosty-host", type: send|context|focus}`, sale
+// Protocolo con el iframe (`postMessage`): entra `{source:"ghosty-host", type: send|context|focus|expanded|identify}`, sale
 // `{source:"ghosty-agent", type: ready|close|turn-start|turn-done, detail}`. Sólo se oye al iframe propio.
 
 type Listener = (detail?: unknown) => void;
-type Opts = { agent?: string; frame?: string; color?: string; position?: "right" | "left"; label?: string; lang?: string; open?: boolean; mode?: "bubble" | "inline" };
+type Opts = { agent?: string; frame?: string; color?: string; position?: "right" | "left"; label?: string; lang?: string; open?: boolean; mode?: "bubble" | "inline"; userToken?: string };
 
 const SHELL_CSS = `
 :host{all:initial}
@@ -81,6 +82,8 @@ class Agent {
   private pending: Record<string, unknown>[] = [];
   private listeners = new Map<string, Set<Listener>>();
   private context: unknown = undefined;
+  /** El usuario del sitio (JWT firmado por su servidor): `undefined` = nunca se dijo; `null` = salió. */
+  private user: string | null | undefined = undefined;
   private isOpen = false;
   private expanded = false;
   private scrim: HTMLElement | null = null;
@@ -93,6 +96,7 @@ class Agent {
     this.src = src;
     this.origin = new URL(src).origin;
     this.inline = o.mode === "inline";
+    if (o.userToken) this.user = o.userToken;
     this.root = host.shadowRoot ?? host.attachShadow({ mode: "open" });
     this.root.innerHTML = "";
     const style = document.createElement("style");
@@ -148,7 +152,8 @@ class Agent {
   private ensureFrame() {
     if (this.iframe) return;
     const f = document.createElement("iframe");
-    f.src = this.src;
+    // Con usuario, el chat espera a saber quién es antes de abrir una conversación anónima.
+    f.src = this.user ? `${this.src}${this.src.includes("?") ? "&" : "?"}auth=1` : this.src;
     f.title = this.o.label ?? "Chat";
     f.allow = "clipboard-write; microphone";
     f.referrerPolicy = "strict-origin";
@@ -174,6 +179,7 @@ class Agent {
     if (!m || m.source !== "ghosty-agent" || typeof m.type !== "string") return;
     if (m.type === "ready") {
       this.ready = true;
+      if (this.user !== undefined) this.post({ type: "identify", token: this.user });
       if (this.context !== undefined) this.post({ type: "context", context: this.context });
       for (const p of this.pending.splice(0)) this.iframe.contentWindow!.postMessage(p, this.origin);
       if (this.isOpen) this.focusFrame();
@@ -247,6 +253,14 @@ class Agent {
     this.post({ type: "send", text: text.slice(0, 4000) });
   }
 
+  /** Quién es la persona en el sitio: un JWT que firma SU servidor (`null` = cerró sesión). */
+  identify(token: unknown) {
+    const t = typeof token === "string" && token.split(".").length === 3 ? token : null;
+    if (t === this.user) return;
+    this.user = t;
+    if (this.ready) this.post({ type: "identify", token: t });
+  }
+
   setContext(ctx: unknown) {
     this.context = ctx;
     if (this.ready) this.post({ type: "context", context: ctx });
@@ -281,6 +295,7 @@ function optsFrom(el: Element, prefix: "data-" | ""): Opts {
     lang: a("lang"),
     open: a("open") !== undefined && a("open") !== "false",
     mode: a("mode") === "inline" ? "inline" : "bubble",
+    userToken: a("user-token"),
   };
 }
 
@@ -340,6 +355,8 @@ function run(cmd: unknown, ...args: unknown[]): unknown {
     case "collapse": return a.setExpanded(false);
     case "send": return a.send(args[0]);
     case "context": return a.setContext(args[0]);
+    case "identify": return a.identify(args[0]);
+    case "logout": return a.identify(null);
     case "on": return a.on(args[0], args[1]);
     case "off": return a.off(args[0], args[1]);
     case "shutdown":
