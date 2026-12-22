@@ -9,10 +9,10 @@
 //
 // API (con cola: se puede llamar antes de que cargue el script):
 //   window.Ghosty = window.Ghosty || function () { (Ghosty.q = Ghosty.q || []).push(arguments) };
-//   Ghosty("open") · Ghosty("close") · Ghosty("toggle")
+//   Ghosty("open") · Ghosty("close") · Ghosty("toggle") · Ghosty("expand") · Ghosty("collapse")
 //   Ghosty("send", "¿Tienen envío a Mérida?")        → abre y manda
 //   Ghosty("context", { pagina: "checkout", carrito: 3 })   → viaja con cada mensaje (AG-UI `context`)
-//   Ghosty("on", "turn-done", (e) => …)              → ready · open · close · turn-start · turn-done
+//   Ghosty("on", "turn-done", (e) => …)              → ready · open · close · expand · collapse · turn-start · turn-done
 //   Ghosty("shutdown")
 // Incrustado en vez de flotante: `<ghosty-agent agent="emb_…" mode="inline" style="height:600px"></ghosty-agent>`.
 //
@@ -34,12 +34,16 @@ const SHELL_CSS = `
 .panel{position:fixed;bottom:88px;z-index:2147483001;width:min(400px,calc(100vw - 32px));height:min(640px,calc(100dvh - 120px));border-radius:16px;overflow:hidden;background:#fff;box-shadow:0 12px 40px rgba(0,0,0,.18);display:none;flex-direction:column}
 .panel[data-open="true"]{display:flex}
 .right{right:20px}.left{left:20px}
+.scrim{position:fixed;inset:0;z-index:2147483000;background:rgba(0,0,0,.35);display:none}
+.scrim[data-on="true"]{display:block}
+.panel[data-expanded="true"]{left:50%;right:auto;bottom:auto;top:50%;transform:translate(-50%,-50%);width:min(980px,calc(100vw - 48px));height:min(900px,calc(100dvh - 48px))}
 .bar{display:none}
 /* El chat trae su propia barra (nombre, «Nueva conversación», cerrar); \`.bar\` queda para quien la quiera. */
 iframe{border:0;width:100%;flex:1;min-height:0;color-scheme:normal}
 .inline{position:relative;display:flex;width:100%;height:100%;border-radius:inherit;overflow:hidden}
 @media (max-width:640px){
-  .panel{inset:0;width:100vw;height:100dvh;border-radius:0;bottom:auto}
+  .panel,.panel[data-expanded="true"]{inset:0;transform:none;width:100vw;height:100dvh;border-radius:0;bottom:auto}
+  .scrim[data-on="true"]{display:none}
 }
 @media (prefers-reduced-motion:reduce){.launcher{transition:none}}
 `;
@@ -78,6 +82,8 @@ class Agent {
   private listeners = new Map<string, Set<Listener>>();
   private context: unknown = undefined;
   private isOpen = false;
+  private expanded = false;
+  private scrim: HTMLElement | null = null;
   private readonly src: string;
   private readonly origin: string;
   private readonly inline: boolean;
@@ -125,6 +131,12 @@ class Agent {
       b.addEventListener("focus", () => this.ensureFrame(), { once: true });
       this.launcher = b;
       this.root.appendChild(b);
+      // Expandido («modo IA»): el panel al centro, grande, con la página atenuada detrás.
+      const scrim = document.createElement("div");
+      scrim.className = "scrim";
+      scrim.onclick = () => this.setExpanded(false);
+      this.scrim = scrim;
+      this.root.appendChild(scrim);
     }
     this.root.appendChild(this.panel);
     addEventListener("message", this.onMessage);
@@ -168,13 +180,28 @@ class Agent {
     } else if (m.type === "close") {
       this.close();
       return;
+    } else if (m.type === "toggle-expand") {
+      this.setExpanded(!this.expanded);
+      return;
     }
     this.emit(m.type, m.detail);
   };
 
   private onKey = (e: KeyboardEvent) => {
-    if (e.key === "Escape" && this.isOpen && !this.inline) this.close();
+    if (e.key !== "Escape" || !this.isOpen || this.inline) return;
+    if (this.expanded) this.setExpanded(false);
+    else this.close();
   };
+
+  /** Expandido: el panel al centro y grande; el chat se entera (`expanded`) para cambiar de formato. */
+  setExpanded(on: boolean) {
+    if (this.inline || this.expanded === on) return;
+    this.expanded = on;
+    this.panel.dataset.expanded = String(on);
+    if (this.scrim) this.scrim.dataset.on = String(on);
+    this.post({ type: "expanded", value: on });
+    this.emit(on ? "expand" : "collapse");
+  }
 
   private emit(type: string, detail?: unknown) {
     for (const l of this.listeners.get(type) ?? []) {
@@ -200,6 +227,7 @@ class Agent {
 
   close() {
     if (this.inline || !this.isOpen) return;
+    this.setExpanded(false);
     this.isOpen = false;
     this.panel.dataset.open = "false";
     this.launcher?.setAttribute("aria-expanded", "false");
@@ -308,6 +336,8 @@ function run(cmd: unknown, ...args: unknown[]): unknown {
     case "open": return a.open();
     case "close": return a.close();
     case "toggle": return a.toggle();
+    case "expand": a.open(); return a.setExpanded(true);
+    case "collapse": return a.setExpanded(false);
     case "send": return a.send(args[0]);
     case "context": return a.setContext(args[0]);
     case "on": return a.on(args[0], args[1]);
