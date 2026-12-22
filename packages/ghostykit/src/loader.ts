@@ -35,12 +35,11 @@ const SHELL_CSS = `
 .panel[data-open="true"]{display:flex}
 .right{right:20px}.left{left:20px}
 .bar{display:none}
+/* El chat trae su propia barra (nombre, «Nueva conversación», cerrar); \`.bar\` queda para quien la quiera. */
 iframe{border:0;width:100%;flex:1;min-height:0;color-scheme:normal}
 .inline{position:relative;display:flex;width:100%;height:100%;border-radius:inherit;overflow:hidden}
 @media (max-width:640px){
   .panel{inset:0;width:100vw;height:100dvh;border-radius:0;bottom:auto}
-  .panel .bar{display:flex;justify-content:flex-end;padding:6px;background:#fff}
-  .bar button{width:36px;height:36px;border:0;border-radius:999px;background:transparent;cursor:pointer;display:flex;align-items:center;justify-content:center;color:#111}
 }
 @media (prefers-reduced-motion:reduce){.launcher{transition:none}}
 `;
