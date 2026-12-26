@@ -80,6 +80,8 @@ export interface SubagentTask {
 export interface QueuedMessage {
   text: string;
   attachments?: Attachment[];
+  /** El id con que ya se intentó mandar: sale otra vez con el mismo. */
+  id?: string;
   /** Cuántas veces el servidor lo rechazó (se rinde a la tercera). */
   tries: number;
 }
@@ -152,6 +154,8 @@ export interface PilotState {
   /** Hay un run corriendo. */
   busy: boolean;
   error: string | null;
+  /** Se perdió la conexión y se está volviendo a abrir el hilo: no es un error. */
+  reconnecting?: boolean;
   notice: string | null;
   usage: Usage | null;
   /** Aprobaciones abiertas (del último RUN_FINISHED con outcome interrupt). */

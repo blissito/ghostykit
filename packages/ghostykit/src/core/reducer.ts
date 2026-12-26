@@ -520,7 +520,7 @@ function joinTurns(a: Turn, b: Turn): Turn {
 
 /** El servidor no aceptó el encargo (HTTP): se DICE, para que no se quede pensando. */
 export function sendFailed(prev: PilotState, message: string): PilotState {
-  return { ...prev, busy: false, turnStartedAt: 0, error: message, effects: [] };
+  return { ...prev, busy: false, turnStartedAt: 0, reconnecting: false, error: message, effects: [] };
 }
 
 /** Detener: el cliente cortó la conexión (el servidor corta el run). */
@@ -531,7 +531,7 @@ export function stopTurn(prev: PilotState): PilotState {
   const returnedDraft = prev.queued.length
     ? { text, ...(attachments.length ? { attachments } : {}), n: (prev.returnedDraft?.n ?? 0) + 1 }
     : prev.returnedDraft;
-  return { ...prev, busy: false, step: null, queued: [], returnedDraft, turnStartedAt: 0, turns: closeOpenTools(prev.turns, "cancelled"), effects: [] };
+  return { ...prev, busy: false, reconnecting: false, step: null, queued: [], returnedDraft, turnStartedAt: 0, turns: closeOpenTools(prev.turns, "cancelled"), effects: [] };
 }
 
 /** Quita el último intercambio (las respuestas del final y el último mensaje del usuario). */

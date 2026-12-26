@@ -22,16 +22,22 @@ export {
   toPermission,
 } from "./reducer";
 export { formatHumanDate, humanizeDates, type HumanDateOptions } from "./dates";
+export { createKeep, type Keep, type KeepStore, type PendingMessage } from "./keep";
 export { applyJsonPatch, type PatchOp } from "./jsonPatch";
 export { extractBlocks, isNarration, narrationToMarkdown, splitNarration, type TextBlock } from "./narration";
 export {
   ASK_USER_MAX_OPTIONS,
+  PICKS_MAX_OPTIONS,
+  PICKS_MAX_QUESTIONS,
+  answerPicks,
   cleanReplyOption,
   extractAskUser,
   extractReplyOptions,
   resolveReplyOptions,
   stripAskUser,
   type AskUser,
+  type PickDetail,
+  type PickQuestion,
   type ReplyOptions,
   type ResolvedReplyOptions,
 } from "./options";

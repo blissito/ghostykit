@@ -50,6 +50,13 @@ export interface PilotStrings {
   failed: string;
   step: string;
   replyOptions: string;
+  /** Se perdió la conexión y se está volviendo a abrir el hilo. */
+  reconnecting: string;
+  /** La marca de la opción que recomienda el agente (`<Picks>`). */
+  pickBest: string;
+  pickForMe: string;
+  pickWrite: string;
+  pickStep: (n: number, of: number) => string;
   linkTitle: string;
   linkCopy: string;
   linkCopied: string;
@@ -149,6 +156,11 @@ export const STRINGS_ES: PilotStrings = {
   failed: "Falló",
   step: "Paso",
   replyOptions: "Opciones para responder",
+  reconnecting: "Reconectando…",
+  pickBest: "Yo elegiría ésta",
+  pickForMe: "Decide tú",
+  pickWrite: "Prefiero escribir",
+  pickStep: (n, of) => `Pregunta ${n} de ${of}`,
   linkTitle: "Vas a salir de aquí",
   linkCopy: "Copiar",
   linkCopied: "Copiado",
@@ -237,6 +249,11 @@ export const STRINGS_EN: PilotStrings = {
   failed: "Failed",
   step: "Step",
   replyOptions: "Reply options",
+  reconnecting: "Reconnecting…",
+  pickBest: "I'd pick this one",
+  pickForMe: "You decide",
+  pickWrite: "I'd rather type",
+  pickStep: (n, of) => `Question ${n} of ${of}`,
   linkTitle: "You're about to leave",
   linkCopy: "Copy",
   linkCopied: "Copied",

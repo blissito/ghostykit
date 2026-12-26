@@ -21,6 +21,7 @@ import {
   unqueue as unqueueState,
 } from "../core/reducer";
 import type { Attachment, Decision, HistoryPage, PermissionRequest, PilotState, Reference, SubagentTask, Turn } from "../core/types";
+import { createKeep, type Keep, type KeepStore } from "../core/keep";
 import { PilotHttpError, type PilotTransport } from "../transport";
 
 export interface TurnDoneInfo {
@@ -78,6 +79,17 @@ export interface UsePilotOptions {
    * `stopSubagent`), p. ej. `{permissions: "ask"}` en gs. Una función se evalúa al mandar.
    */
   forwardedProps?: Record<string, unknown> | (() => Record<string, unknown>);
+  /**
+   * Lo escrito sobrevive a recargar la página: el borrador (en `<Piloto>`), el mensaje que iba en camino y los que
+   * esperaban turno. `true` lo guarda en el navegador; o tu propio almacén. Apagado de origen: guarda texto de la
+   * persona. Pide `threadId`, porque se guarda por hilo. Los adjuntos no se guardan.
+   */
+  keep?: boolean | KeepStore;
+  /**
+   * El timbre: conecta aquí tu WebSocket o tus avisos y llama a `ring()` cuando algo cambió en el hilo (sin datos).
+   * El kit junta los seguidos y vuelve a leer el hilo; si está ocupado, al desocuparse. Regresa cómo desconectar.
+   */
+  wake?: (ring: () => void) => (() => void) | void;
 }
 
 export interface SendOptions {
@@ -126,8 +138,43 @@ export interface Pilot {
   continueRun: () => Promise<void>;
 }
 
+/** Cuánto se espera entre cada intento de volver a abrir el hilo; el primero sale de inmediato. */
+const HEAL_WAITS = [0, 1000, 2000, 4000, 8000, 15000];
+/** Lo que tarda un despliegue. Después se dice que no hay conexión, y al volver internet se intenta otra vez. */
+const HEAL_MS = 60_000;
+/** Un 500 suele ser un error de verdad, no un servidor que está regresando: se insiste poco. */
+const HEAL_TRIES_500 = 3;
+/** Una conexión que duró esto no cuenta como otra falla seguida. */
+const STEADY_MS = 10_000;
+const RING_MS = 250;
+
+/** Un mensaje que salió sin saber si llegó: antes de repetirlo se busca en el hilo. */
+type Lost = { id: string; text: string; attachments: Attachment[]; seen: number; tries: number };
+type Heal = { n: number; since: number; lost?: Lost; reason?: string };
+
+/** ¿La falla es de la conexión (red, 5xx) y no el servidor diciendo que no? */
+const isOutage = (err: unknown) => !(err instanceof PilotHttpError) || err.status >= 500;
+const countText = (messages: { role: string; content?: unknown; text?: string }[], text: string) =>
+  messages.filter((m) => m.role === "user" && (m.text ?? fromUserMessage(m.content).text) === text).length;
+
 /** A la tercera vez que el servidor rechaza un mensaje en espera, se deja de insistir. */
 const MAX_QUEUE_TRIES = 3;
+
+const CUT = "Se cortó la conexión con el agente.";
+
+/** Espera que se corta al cancelar, y de inmediato si vuelve internet. */
+const pause = (ms: number, signal: AbortSignal) =>
+  new Promise<void>((resolve) => {
+    const end = () => {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", end);
+      if (typeof window !== "undefined") window.removeEventListener("online", end);
+      resolve();
+    };
+    const timer = setTimeout(end, ms);
+    signal.addEventListener("abort", end);
+    if (typeof window !== "undefined") window.addEventListener("online", end);
+  });
 
 const uuid = () => {
   const c = (globalThis as { crypto?: Crypto }).crypto;
@@ -188,6 +235,15 @@ export function usePilot(transport: PilotTransport | null, opts: UsePilotOptions
   /** Cuántas veces se rechazó cada texto en espera (por el id del mensaje con que salió). */
   const queuedTries = useRef(new Map<string, number>());
   const flushRef = useRef<() => void>(() => {});
+  const keepRef = useRef<Keep | null>(null);
+  /** Se está reabriendo el hilo tras un corte: lo que se mande mientras tanto espera su turno. */
+  const healing = useRef(false);
+  /** Se acabó la paciencia: al volver internet o la pestaña, se intenta otra vez. */
+  const gaveUp = useRef<Heal | null>(null);
+  const healRef = useRef<(h: Heal) => Promise<void>>(async () => {});
+  /** El timbre sonó y falta leer el hilo; `reading`: ya se está leyendo. */
+  const rung = useRef(false);
+  const ringRef = useRef<() => void>(() => {});
   /** Quien escucha el inicio y el fin de cada turno de este cliente (los plugins de <Piloto>). */
   const turnListeners = useRef(new Set<(e: TurnEvent) => void>());
   const onTurn = useCallback((fn: (e: TurnEvent) => void) => {
@@ -217,6 +273,8 @@ export function usePilot(transport: PilotTransport | null, opts: UsePilotOptions
     ref.current = next;
     setState(next);
     const o = optsRef.current;
+    if (next.queued !== was) keepRef.current?.saveQueue(next.queued.filter((q) => !q.attachments?.length).map((q) => q.text).filter(Boolean));
+    if (rung.current && !next.busy) ringRef.current();
     if (next.queued !== was && (next.queued.length || was.length)) o.onQueue?.(next.queued);
     for (const e of next.effects) {
       if (e.type === "turn-start") {
@@ -234,26 +292,57 @@ export function usePilot(transport: PilotTransport | null, opts: UsePilotOptions
 
   /** Corre un run y reduce sus eventos. Si el stream se corta sin terminar, se reabre el hilo (snapshot). */
   const runNow = useCallback(
-    async (partial: Pick<RunAgentInput, "messages"> & Partial<RunAgentInput>, reopening = false): Promise<void> => {
+    async (partial: Pick<RunAgentInput, "messages"> & Partial<RunAgentInput>, reopening = false, heal?: Heal): Promise<void> => {
       const t = transportRef.current;
       if (!t) return;
       const input: RunAgentInput = { ...baseInput(), ...partial, forwardedProps: { ...extraProps(), ...partial.forwardedProps } };
       ctrl.current?.abort();
       const c = new AbortController();
       ctrl.current = c;
+      gaveUp.current = null;
+      if (!heal) healing.current = false;
       const steering = input.forwardedProps?.steer !== undefined && input.forwardedProps?.steer !== false;
-      const userMsg = input.messages[0] as { content?: unknown } | undefined;
+      const userMsg = input.messages[0] as { id: string; content?: unknown } | undefined;
       // El run que se puede detener: el que este cliente arrancó (un steer se suma al que ya corre).
       if (!steering && (input.messages.length || input.resume?.length || input.forwardedProps?.continueRun)) liveRun.current = input.runId;
       optsRef.current.onSend?.(input);
       let ended = false;
       let gotEvent = false;
+      const startedAt = Date.now();
+      // El mensaje de este run (o el que se perdió antes y se está buscando): hasta saber que llegó.
+      let lost = heal?.lost;
+      if (userMsg) {
+        const { text, attachments } = fromUserMessage(userMsg.content);
+        // Su burbuja ya está en el hilo: antes de mandarlo había una menos.
+        lost = { id: userMsg.id, text, attachments, seen: Math.max(0, countText(ref.current.turns, text) - 1), tries: (queuedTries.current.get(userMsg.id) ?? 0) + 1 };
+        if (!attachments.length) keepRef.current?.begin({ id: lost.id, text, seen: lost.seen });
+      }
+      const arrived = () => {
+        if (lost) keepRef.current?.end(lost.id);
+        lost = undefined;
+      };
+      /** Volver a abrir el hilo tras un corte, con espera creciente. */
+      const recover = (reason?: string, limit = Infinity) => {
+        const long = Date.now() - startedAt > STEADY_MS && gotEvent;
+        const h: Heal = heal && !long ? { ...heal, n: heal.n + 1 } : { n: Math.max(0, (lost?.tries ?? 1) - 1), since: Date.now() };
+        if (h.n >= limit) return giveUp({ ...h, lost, reason });
+        return healRef.current({ ...h, lost, reason });
+      };
+      const giveUp = (h: Heal) => {
+        healing.current = false;
+        gaveUp.current = { ...h, n: 0 };
+        commit(sendFailed(ref.current, h.reason ?? CUT));
+      };
       try {
         await t.run(
           input,
           (e) => {
             if (c.signal.aborted) return;
             gotEvent = true;
+            // Contestó: el mensaje de este run llegó (el que se perdió antes se busca en el snapshot).
+            if (userMsg) arrived();
+            if (healing.current && (!lost || e.type === "MESSAGES_SNAPSHOT")) healing.current = false;
+            if (ref.current.reconnecting) commit({ ...ref.current, reconnecting: false, effects: [] });
             optsRef.current.onEvent?.(e);
             for (const fn of listeners.current) fn(e);
             if (e.type === "RUN_FINISHED" || e.type === "RUN_ERROR") {
@@ -261,18 +350,27 @@ export function usePilot(transport: PilotTransport | null, opts: UsePilotOptions
               liveRun.current = null;
             }
             commit(reduceAgUiEvent(ref.current, e as never));
+            if (lost && e.type === "MESSAGES_SNAPSHOT") {
+              const messages = ((e as unknown as { messages?: Message[] }).messages ?? []) as { id?: string; role: string; content?: unknown }[];
+              const l = lost;
+              arrived();
+              if (messages.some((m) => m.role === "user" && m.id === l.id) || countText(messages, l.text) > l.seen) return;
+              // No llegó: espera su turno, antes que los demás, y sale al terminar esta lectura.
+              const s = ref.current;
+              commit({ ...s, turnStartedAt: 0, queued: [{ id: l.id, text: l.text, ...(l.attachments.length ? { attachments: l.attachments } : {}), tries: l.tries }, ...s.queued], effects: [] });
+            }
           },
           c.signal,
         );
       } catch (err) {
         if (c.signal.aborted) return;
-        // El stream ya había empezado y se rompió a medias (`TypeError: network error` del navegador):
-        // es un corte, no un error del run. Se trata igual que el cierre sin RUN_FINISHED: reabrir.
-        if (gotEvent && !(err instanceof PilotHttpError)) {
-          if (!reopening) return runNow({ messages: [] }, true);
-          commit(sendFailed(ref.current, "Se cortó la conexión con el agente."));
-          return;
+        // Se fue la conexión (o el servidor está regresando): se vuelve a abrir el hilo. Un 4xx es un no, y se enseña.
+        const outage = isOutage(err) || (gotEvent && !(err instanceof PilotHttpError));
+        if (outage && (!lost || lost.tries < MAX_QUEUE_TRIES)) {
+          const status = err instanceof PilotHttpError ? err.status : 0;
+          return recover(gotEvent || !(err instanceof Error) || !err.message ? undefined : err.message, status === 500 ? HEAL_TRIES_500 : Infinity);
         }
+        arrived();
         const code = err instanceof PilotHttpError ? err.code : undefined;
         // El run al que se quería sumar ya terminó: el mensaje sale como run normal.
         if (code === "run_not_live" && steering && userMsg) {
@@ -323,16 +421,91 @@ export function usePilot(transport: PilotTransport | null, opts: UsePilotOptions
       }
       if (c.signal.aborted) return;
       if (ended) {
+        healing.current = false;
+        // Se leyó el hilo pero el servidor no lo mandó: no hay cómo saber si el mensaje llegó, así que no se repite solo.
+        if (lost) {
+          arrived();
+          commit(sendFailed(ref.current, heal?.reason ?? CUT));
+          return;
+        }
         // Lo que esperaba a que terminara este run sale ahora.
         if (ref.current.queued.length) setTimeout(() => flushRef.current(), 0);
         return;
       }
       // Se cortó a media respuesta (red, deploy): el hilo vive en el servidor, se pide de nuevo.
-      if (!reopening) return runNow({ messages: [] }, true);
-      commit(sendFailed(ref.current, "Se cortó la conexión con el agente."));
+      return recover();
     },
     [commit, threadId],
   );
+
+  healRef.current = async (h) => {
+    const fail = () => {
+      healing.current = false;
+      gaveUp.current = { ...h, n: 0 };
+      commit(sendFailed(ref.current, h.reason ?? CUT));
+    };
+    if (Date.now() - h.since > HEAL_MS) return fail();
+    healing.current = true;
+    const wait = HEAL_WAITS[Math.min(h.n, HEAL_WAITS.length - 1)];
+    if (wait) {
+      if (!ref.current.reconnecting) commit({ ...ref.current, reconnecting: true, effects: [] });
+      ctrl.current?.abort();
+      const c = new AbortController();
+      ctrl.current = c;
+      await pause(wait, c.signal);
+      if (c.signal.aborted) return;
+    }
+    return runNow({ messages: [] }, true, h);
+  };
+
+  // Ya se había dicho «sin conexión» y volvió internet, o la persona regresó a la pestaña: se intenta otra vez.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const again = () => {
+      const h = gaveUp.current;
+      if (!h || ref.current.busy || document.visibilityState === "hidden") return;
+      gaveUp.current = null;
+      commit({ ...ref.current, error: null, reconnecting: true, effects: [] });
+      void healRef.current({ ...h, n: 0, since: Date.now() });
+    };
+    window.addEventListener("online", again);
+    document.addEventListener("visibilitychange", again);
+    return () => {
+      window.removeEventListener("online", again);
+      document.removeEventListener("visibilitychange", again);
+    };
+  }, [commit]);
+
+  // El timbre: varios avisos seguidos son una lectura, y la primera no se empuja más lejos con cada aviso.
+  const wake = opts.wake;
+  useEffect(() => {
+    if (!wake) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let reading = false;
+    const ring = () => {
+      rung.current = true;
+      if (timer || reading) return;
+      timer = setTimeout(() => {
+        timer = null;
+        // Ocupado: `commit` vuelve a tocar en cuanto se desocupe.
+        if (ref.current.busy || healing.current) return;
+        rung.current = false;
+        reading = true;
+        void runNow({ messages: [] }, true).finally(() => {
+          reading = false;
+          if (rung.current) ring();
+        });
+      }, RING_MS);
+    };
+    ringRef.current = ring;
+    const off = wake(ring);
+    return () => {
+      if (timer) clearTimeout(timer);
+      rung.current = false;
+      ringRef.current = () => {};
+      off?.();
+    };
+  }, [wake, runNow]);
 
   // Abrir un hilo existente: su historia y, si está en pausa, sus tarjetas. Con `initialPrompt`, ese
   // mensaje sale en cuanto el hilo está abierto (y su run vivo, si había, terminó).
@@ -346,9 +519,15 @@ export function usePilot(transport: PilotTransport | null, opts: UsePilotOptions
       sentInitial.current = true;
       void sendRef.current(prompt);
     };
+    const keep = opts.keep && opts.threadId ? createKeep(opts.threadId, opts.keep) : null;
+    keepRef.current = keep;
     if (opts.threadId) {
       setOpening(true)
-      void runNow({ messages: [] }, true)
+      // Lo que iba en camino al recargar se busca en el hilo; lo que esperaba turno vuelve a esperar.
+      const sent = keep?.pending();
+      const texts = ref.current.queued.length ? [] : (keep?.queue() ?? []);
+      if (texts.length) commit({ ...ref.current, queued: texts.map((text) => ({ text, tries: 0 })), effects: [] });
+      void runNow({ messages: [] }, true, sent ? { n: 0, since: Date.now(), lost: { ...sent, attachments: [], tries: 1 } } : undefined)
         .catch(() => undefined)
         .finally(() => alive && setOpening(false))
         .then(sendInitial)
@@ -374,6 +553,11 @@ export function usePilot(transport: PilotTransport | null, opts: UsePilotOptions
   const send = useCallback(
     async (text: string, attachments: Attachment[] = [], _extra: SendOptions = {}) => {
       if (!transportRef.current) return;
+      // Sin conexión por un momento: se forma y sale en cuanto el hilo abra.
+      if (healing.current) {
+        commit({ ...ref.current, queued: [...ref.current.queued, { text, ...(attachments.length ? { attachments } : {}), tries: 0 }], effects: [] });
+        return;
+      }
       if (ref.current.busy) {
         // Steer: el mensaje entra al run que corre (sólo texto).
         // Sin el id del run vivo, `steer: true` = «el run vivo del hilo».
@@ -393,7 +577,7 @@ export function usePilot(transport: PilotTransport | null, opts: UsePilotOptions
 
   /** Un run nuevo con el mensaje. `tries`: cuántas veces ya se rechazó (mensajes en espera). */
   const sendNew = useCallback(
-    async (text: string, attachments: Attachment[], tries = 0) => {
+    async (text: string, attachments: Attachment[], tries = 0, id?: string) => {
       // Mandar un mensaje con tarjetas abiertas las descarta (AG-UI pide cerrarlas en el mismo run).
       const resume = pendingResume();
       answers.current.clear();
@@ -401,6 +585,7 @@ export function usePilot(transport: PilotTransport | null, opts: UsePilotOptions
       for (const p of s.permissions) s = resolvePermission(s, p.id, "cancelled");
       commit(beginSend(s, text, attachments));
       const msg = userMessage(text, attachments);
+      if (id) msg.id = id;
       if (tries) queuedTries.current.set(msg.id, tries);
       try {
         await runNow({ messages: [msg], ...(resume.length ? { resume } : {}) });
@@ -420,7 +605,7 @@ export function usePilot(transport: PilotTransport | null, opts: UsePilotOptions
     commit(next);
     const text = queued.map((q) => q.text).filter(Boolean).join("\n\n");
     const attachments = queued.flatMap((q) => q.attachments ?? []);
-    void sendNew(text, attachments, Math.max(...queued.map((q) => q.tries)));
+    void sendNew(text, attachments, Math.max(...queued.map((q) => q.tries)), queued.length === 1 ? queued[0].id : undefined);
   };
 
   const unqueue = useCallback((index: number, opts: { edit?: boolean } = {}) => commit(unqueueState(ref.current, index, !!opts.edit)), [commit]);
@@ -429,6 +614,9 @@ export function usePilot(transport: PilotTransport | null, opts: UsePilotOptions
     // Dejar de leer NO detiene el run (desconectarse nunca cancela): se pide explícito.
     // `cancel` es el runId con el que se arrancó el run (docs/protocol.md §6): el que mandó este cliente
     // o, si se enganchó a uno vivo al abrir el hilo, el de su RUN_STARTED.
+    healing.current = false;
+    const going = keepRef.current?.pending();
+    if (going) keepRef.current?.end(going.id);
     const run = liveRun.current ?? (ref.current.busy ? ref.current.runId : null);
     liveRun.current = null;
     ctrl.current?.abort();

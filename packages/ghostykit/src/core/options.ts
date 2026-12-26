@@ -14,8 +14,17 @@
  */
 export type ReplyOptions = { before: string; items: string[]; numbered: boolean };
 
-/** El bloque ```ask-user``` ya leído. `question` puede venir vacía (la cubre el texto de alrededor). */
-export type AskUser = { question: string; options: string[] };
+/** Lo que acompaña a una opción cuando se enseña en grande. */
+export type PickDetail = { line?: string; image?: string };
+
+/** Una pregunta con sus opciones en grande y cuál recomienda el agente (`best`, su índice). */
+export type PickQuestion = { question: string; options: string[]; best?: number; details?: PickDetail[] };
+
+/**
+ * El bloque ```ask-user``` ya leído. `question` puede venir vacía (la cubre el texto de alrededor).
+ * `picks`: si trae `best` o `details`, las preguntas para `<Picks>` (la de este bloque y las de `next`).
+ */
+export type AskUser = { question: string; options: string[]; picks?: PickQuestion[] };
 
 /** Lo que una burbuja necesita para pintar las opciones, venga de donde venga. */
 export type ResolvedReplyOptions = {
@@ -28,10 +37,53 @@ export type ResolvedReplyOptions = {
   numbered: boolean;
   /** `true` si vino del bloque ask-user. */
   explicit: boolean;
+  /** El agente recomienda o trae imágenes: se enseñan en grande, una pregunta a la vez. */
+  picks?: PickQuestion[];
 };
 
 /** Tope de opciones del bloque ask-user: teclas 1..9, igual que Teams. */
 export const ASK_USER_MAX_OPTIONS = 9;
+
+/** Tope de preguntas por bloque y de opciones que caben en grande; con más, quedan los botones de siempre. */
+export const PICKS_MAX_QUESTIONS = 3;
+export const PICKS_MAX_OPTIONS = 4;
+const IMAGE_MAX = 200_000;
+
+const clip = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "");
+/** Sólo ligas https o imágenes incrustadas, y siempre van en `<img>`: ahí un SVG no corre código. */
+const safeImage = (v: unknown) => (typeof v === "string" && v.length <= IMAGE_MAX && /^(https:\/\/|data:image\/(png|jpe?g|webp|gif|svg\+xml)[;,])/i.test(v) ? v : undefined);
+
+function pickQuestion(raw: unknown): PickQuestion | null {
+  const q = (raw ?? {}) as { question?: unknown; options?: unknown; best?: unknown; details?: unknown };
+  // Sin filtrar vacías: los índices de `best` y `details` son los de esta lista.
+  const options = Array.isArray(q.options) ? q.options.map((o) => (typeof o === "string" ? o.trim() : "")) : [];
+  if (options.length < 2 || options.length > PICKS_MAX_OPTIONS || options.some((o) => !o)) return null;
+  const best = Number.isInteger(q.best) && (q.best as number) >= 0 && (q.best as number) < options.length ? (q.best as number) : undefined;
+  const list = Array.isArray(q.details) ? q.details : [];
+  const details = options.map((_, i): PickDetail => {
+    const d = (list[i] ?? {}) as { line?: unknown; image?: unknown };
+    const line = clip(d.line, 200), image = safeImage(d.image);
+    return { ...(line ? { line } : {}), ...(image ? { image } : {}) };
+  });
+  return { question: clip(q.question, 200), options, ...(best !== undefined ? { best } : {}), ...(details.some((d) => d.line || d.image) ? { details } : {}) };
+}
+
+/** Las preguntas en grande de un bloque; `null` si no trae nada nuevo o algo viene mal (quedan los botones de texto). */
+function picksOf(raw: unknown): PickQuestion[] | null {
+  const first = pickQuestion(raw);
+  if (!first || (first.best === undefined && !first.details)) return null;
+  const more = (raw as { next?: unknown }).next;
+  if (more === undefined) return [first];
+  if (!Array.isArray(more) || more.length >= PICKS_MAX_QUESTIONS) return null;
+  const rest = more.map(pickQuestion);
+  return rest.every((q): q is PickQuestion => !!q && !!q.question) ? [first, ...rest] : null;
+}
+
+/** Lo que se le contesta al agente: la opción tal cual o, con varias preguntas, cada una con la suya. */
+export function answerPicks(questions: PickQuestion[], chosen: number[]): string {
+  if (questions.length === 1) return questions[0].options[chosen[0]];
+  return questions.map((q, i) => (q.question ? `${q.question} ${q.options[chosen[i]]}` : q.options[chosen[i]])).join("\n");
+}
 
 const ASK_USER_OPEN = /```ask-user[^\n]*\n/;
 const BULLET = /^\s*(?:[-*•+]|(\d{1,2})[.)])\s+(.+?)\s*$/;
@@ -49,7 +101,8 @@ export function extractAskUser(text: string): AskUser | null {
     const options = Array.isArray(parsed.options) ? parsed.options.map((o) => String(o).trim()).filter(Boolean) : [];
     if (!options.length) return null;
     const question = typeof parsed.question === "string" ? parsed.question.trim() : "";
-    return { question, options: options.slice(0, ASK_USER_MAX_OPTIONS) };
+    const picks = picksOf(parsed);
+    return { question, options: options.slice(0, ASK_USER_MAX_OPTIONS), ...(picks ? { picks } : {}) };
   } catch {
     return null;
   }
@@ -102,7 +155,7 @@ export function cleanReplyOption(t: string): string {
  */
 export function resolveReplyOptions(text: string): ResolvedReplyOptions | null {
   const ask = extractAskUser(text);
-  if (ask) return { before: stripAskUser(text), question: ask.question, options: ask.options, numbered: false, explicit: true };
+  if (ask) return { before: stripAskUser(text), question: ask.question, options: ask.options, numbered: false, explicit: true, ...(ask.picks ? { picks: ask.picks } : {}) };
   const implicit = extractReplyOptions(text);
   if (!implicit) return null;
   return { before: implicit.before, question: "", options: implicit.items.map(cleanReplyOption), numbered: implicit.numbered, explicit: false };

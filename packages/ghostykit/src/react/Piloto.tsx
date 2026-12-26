@@ -22,6 +22,7 @@ import {
 } from "react";
 import type { TextBlock } from "../core/narration";
 import { isRunning, TOOL_VERBS_EN, TOOL_VERBS_ES } from "../core/steps";
+import { createKeep } from "../core/keep";
 import { applyReferences, cleanUserText } from "../core/text";
 import type { Attachment, Decision, PermissionRequest, Reference, Turn } from "../core/types";
 import type { PilotTransport } from "../transport";
@@ -198,6 +199,14 @@ export const Piloto = forwardRef<PilotoHandle, PilotoProps>(function Piloto(prop
     // El composer se vuelve a montar con el texto y se enfoca solo (cursor al final).
     setDraftState((d) => ({ text: draftText, n: d.n + 1 }));
   }, [draftText, draftKey]);
+
+  // El borrador guardado (`keep`): se pone al montar si la caja no trae ya un texto, y se guarda al escribir.
+  const keep = useMemo(() => (props.keep && props.threadId ? createKeep(props.threadId, props.keep) : null), [props.keep, props.threadId]);
+  useEffect(() => {
+    const saved = keep?.draft();
+    if (saved && !draftText && !composerBox.current?.querySelector("textarea")?.value) setDraftState((d) => ({ text: saved, n: d.n + 1 }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [keep]);
 
   // Al detener, lo que esperaba turno regresa a la caja, delante de lo que ya se estuviera escribiendo.
   const returned = state.returnedDraft;
@@ -495,6 +504,7 @@ export const Piloto = forwardRef<PilotoHandle, PilotoProps>(function Piloto(prop
         initialValue={draft.text}
         onSubmit={send}
         onDraftChange={props.onDraftChange}
+        onTextChange={(text) => keep?.saveDraft(text)}
         onStop={pilot.stop}
         busy={busy}
         canSteer={pilot.canSteer}
@@ -744,6 +754,7 @@ export const Piloto = forwardRef<PilotoHandle, PilotoProps>(function Piloto(prop
                           live={live}
                           onRetry={isLast && features.retry !== false ? pilot.retry : undefined}
                           onOption={isLast && !busy && features.replyOptions !== false ? (text) => send(text) : undefined}
+                          onWrite={focus}
                           showUsage={features.usage !== false}
                           showCopy={features.copy !== false}
                           showDuration={features.duration !== false}
@@ -802,6 +813,7 @@ export const Piloto = forwardRef<PilotoHandle, PilotoProps>(function Piloto(prop
                     <WaitLabel text={props.background.label} since={props.background.since} showDuration={features.duration !== false} />
                   </div>
                 )}
+                {state.reconnecting && <p role="status" data-reconnecting className="text-sm text-text-tertiary">{t.reconnecting}</p>}
                 {notice && <p className="text-sm text-text-tertiary">{notice}</p>}
                 {error && <p className="text-sm text-text-danger">{error}</p>}
               </div>

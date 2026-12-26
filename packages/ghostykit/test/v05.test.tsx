@@ -238,6 +238,7 @@ describe("usePilot 0.5.0", () => {
     const { transport, inputs } = scripted(async (input, emit, signal) => {
       emit({ type: "RUN_STARTED", runId: input.runId });
       await live.wait(signal);
+      emit({ type: "RUN_FINISHED", runId: input.runId, outcome: { type: "success" } });
     });
     const { pilot } = await mount(transport);
     let first!: Promise<void>;
@@ -263,10 +264,11 @@ describe("usePilot 0.5.0", () => {
       () => {
         throw new PilotHttpError("Ya hay un turno en curso.", 409, "run_active");
       },
-      (input, emit) => {
+      async (_input, emit, signal) => {
         emit({ type: "RUN_STARTED", runId: "r-live" });
         emit({ type: "MESSAGES_SNAPSHOT", messages: [{ id: "u1", role: "user", content: "hola" }] });
         emit({ type: "TEXT_MESSAGE_CONTENT", messageId: "a", delta: "Sigo." });
+        await live.wait(signal); // el run sigue vivo: la conexión también
       },
     );
     const { pilot } = await mount(transport, { steer: true });
@@ -274,7 +276,7 @@ describe("usePilot 0.5.0", () => {
     await act(async () => {
       first = pilot().send("hola");
     });
-    await act(async () => void (await pilot().send("otra")));
+    await act(async () => void pilot().send("otra"));
     expect(inputs[2].messages).toEqual([]);
     expect(pilot().state.turns.map((t) => t.text)).toEqual(["hola", "Sigo."]);
     expect(pilot().state.queued.map((q) => q.text)).toEqual(["otra"]);

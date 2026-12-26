@@ -10,6 +10,7 @@ import type { Turn, Usage } from "../core/types";
 import { DecisionLines } from "./ConfirmCard";
 import { TurnContext, usePiloto } from "./context";
 import { Markdown } from "./Markdown";
+import { Picks } from "./Picks";
 import { ReplyChoices } from "./ReplyChoices";
 import { AgentSteps, Narration } from "./Steps";
 import { useTextAtPace } from "./TextAtPace";
@@ -176,6 +177,8 @@ export interface AgentBubbleProps {
   onRetry?: () => void;
   /** Sólo la ÚLTIMA respuesta, ya terminada: sus opciones finales salen como botones. */
   onOption?: (text: string) => void;
+  /** «Prefiero escribir» en las opciones con recomendación (enfocar la caja). */
+  onWrite?: () => void;
   showUsage?: boolean;
   showCopy?: boolean;
   showDuration?: boolean;
@@ -233,7 +236,7 @@ export function AgentBubble(props: AgentBubbleProps) {
   );
 }
 
-function AgentBody({ turn, live, onRetry, onOption, showUsage, showCopy, showDuration, renderDeliveries, renderTools, renderBefore, blocks, narration = true, footer = true }: AgentBubbleProps) {
+function AgentBody({ turn, live, onRetry, onOption, onWrite, showUsage, showCopy, showDuration, renderDeliveries, renderTools, renderBefore, blocks, narration = true, footer = true }: AgentBubbleProps) {
   const { strings: t } = usePiloto();
   const extracted = blocks ? extractBlocks(turn.text ?? "", blocks.langs, turn.cuts) : { text: turn.text ?? "", cuts: turn.cuts, blocks: [] };
   // Cerrado y sin pasos esperando aprobación: si acabó en un paso, lo último que dijo es la respuesta.
@@ -260,7 +263,11 @@ function AgentBody({ turn, live, onRetry, onOption, showUsage, showCopy, showDur
       {options ? (
         <>
           {options.before && <AnswerText text={options.before} live={live} />}
-          <ReplyChoices options={options.options} question={options.question} numbered={options.numbered} onChoose={onOption!} />
+          {options.picks ? (
+            <Picks questions={options.picks} onChoose={onOption!} onWrite={onWrite} />
+          ) : (
+            <ReplyChoices options={options.options} question={options.question} numbered={options.numbered} onChoose={onOption!} />
+          )}
         </>
       ) : (
         // Cada tramo nuevo tras una herramienta monta su propio ritmo (empieza de cero).
