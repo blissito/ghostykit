@@ -446,6 +446,8 @@ export function Composer({
     }
   };
 
+  const sentAt = useRef(0);
+  const sendLive = busy && canSteer && files.length === 0 && Boolean(value.trim());
   const canSend = Boolean(value.trim() || files.length > 0 || references.length > 0);
   const pending = Boolean(value.trim() || files.length > 0), draftChange = useRef(onDraftChange);
   draftChange.current = onDraftChange;
@@ -644,17 +646,36 @@ export function Composer({
                 {transcribing ? <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" /> : <Mic className="h-4 w-4" />}
               </button>
             )}
+            {/* Con texto escrito a medio run, el botón manda: en el teléfono no hay otra forma. Detener queda a su lado, más discreto. */}
+            {sendLive && (
+              <button
+                type="button"
+                onClick={onStop}
+                aria-label={t.stop}
+                title={t.stop}
+                className="gc-stop-aside flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-text-secondary transition-colors hover:bg-background-secondary hover:text-text-primary"
+              >
+                {stopIcon}
+              </button>
+            )}
             <button
               type="button"
-              onClick={busy ? onStop : () => void submit()}
+              onClick={() => {
+                if (!busy || sendLive) {
+                  if (busy) sentAt.current = Date.now();
+                  return void submit();
+                }
+                // Al mandar, este mismo botón vuelve a ser «Detener»: un doble toque no debe cortar el turno.
+                if (Date.now() - sentAt.current > 700) onStop?.();
+              }}
               disabled={(!busy && !canSend) || uploading}
-              aria-label={busy ? t.stop : uploading ? t.uploading : t.send}
-              data-state={busy ? "stop" : "send"}
+              aria-label={busy && !sendLive ? t.stop : uploading ? t.uploading : t.send}
+              data-state={busy && !sendLive ? "stop" : "send"}
               className={`gc-send flex h-8 w-8 items-center justify-center rounded-full transition-colors ${
                 busy || canSend || uploading ? "bg-brand-500 text-white hover:bg-brand-600" : "bg-background-disabled text-text-disabled"
               }`}
             >
-              {busy ? stopIcon : uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : sendIcon}
+              {busy && !sendLive ? stopIcon : uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : sendIcon}
             </button>
           </div>
         </div>
