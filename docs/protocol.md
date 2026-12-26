@@ -98,6 +98,7 @@ How each one shows up in the chat:
 | `STATE_SNAPSHOT` / `STATE_DELTA` | Optional. The agent's shared state, given to the app as `pilot.state.agentState` (`STATE_DELTA` is an RFC 6902 JSON Patch over the last snapshot; a patch that doesn't apply is ignored until the next snapshot). Keys with meaning for the client: `caps.steer: true` turns on steer (§6), and `subagents.tasks` (below). |
 | `CUSTOM` | Kept in the turn as `turn.custom[]` (`{name, value, timestamp}`) for the app to draw (a plugin's `message.custom`), except the protocol ones in §7. |
 | `RUN_FINISHED` `usage` | Optional: tokens under the answer (`TokenUsage[]`: `[{model, inputTokens, outputTokens}]`). The cost, in USD, goes in `metadata.costUsd`. |
+| `RUN_FINISHED` `metadata.seconds` | Optional: how long the turn took, measured by the server. It wins over the client's own clock, which starts late if the person opened the thread halfway. Store it in the assistant message's `metadata.seconds` too (§5), so it is still there after a reload. |
 | `RUN_FINISHED` `metadata.truncated` | Optional: `true` or `{reason}` when the backend cut the answer short (a length cap, a guard). A note under the answer says it is incomplete (`reason` if given). |
 | `RUN_ERROR` `{message, code?}` | The run ends here, with the message shown in red. Do **not** send `RUN_FINISHED` after it. |
 
@@ -212,7 +213,7 @@ then ONE of:
 
 `MESSAGES_SNAPSHOT` uses AG-UI messages:
 `{id, role: "user", content}`,
-`{id, role: "assistant", content?, toolCalls?: [{id, type: "function", function: {name, arguments}}], metadata?: {custom?: [{name, value}]}}`,
+`{id, role: "assistant", content?, toolCalls?: [{id, type: "function", function: {name, arguments}}], metadata?: {custom?: [{name, value}], seconds?}}`,
 `{id, role: "tool", toolCallId, content, error?}`. The client rebuilds the bubbles and steps from it.
 There is no event replay and no `Last-Event-ID`: the snapshot is the source of truth. Message ids
 must be stable (the client uses them to join history pages).

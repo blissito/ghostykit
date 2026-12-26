@@ -149,6 +149,12 @@ function applyStoredCustom(t: Turn, m: Message): void {
   }
 }
 
+/** Lo que tardó el turno según el servidor (`metadata.seconds`), que lo midió completo aunque la persona llegara a la mitad. */
+function secondsOf(x: unknown): number | undefined {
+  const n = (x as { metadata?: { seconds?: unknown } } | null)?.metadata?.seconds;
+  return typeof n === "number" && Number.isFinite(n) && n > 0 ? Math.max(1, Math.round(n)) : undefined;
+}
+
 /**
  * El hilo guardado (mensajes AG-UI) como turnos: cada mensaje del usuario abre uno; lo que sigue del
  * asistente y de las herramientas se junta en un turno, con sus pasos y su narración.
@@ -170,6 +176,8 @@ export function messagesToTurns(messages: Message[]): Turn[] {
     } else if (m.role === "assistant") {
       const t = assistant();
       if (!t.id && m.id) t.id = m.id;
+      const took = secondsOf(m);
+      if (took !== undefined) t.seconds = took;
       const text = m.content ?? "";
       if (text) t.text = t.text ? `${t.text}\n\n${text}` : text;
       for (const c of m.toolCalls ?? []) {
@@ -220,7 +228,7 @@ function applySnapshot(s: PilotState, messages: Message[]): PilotState {
     if (!o || o.role !== t.role) return base;
     return {
       ...base,
-      ...(o.seconds !== undefined ? { seconds: o.seconds } : {}),
+      ...(o.seconds !== undefined && t.seconds === undefined ? { seconds: o.seconds } : {}),
       ...(o.usage ? { usage: o.usage } : {}),
       ...(o.decisions ? { decisions: o.decisions } : {}),
       ...(o.thought && !t.thought ? { thought: o.thought } : {}),
@@ -393,7 +401,7 @@ function finish(s0: PilotState, e: Ev, now: number, failed = false): PilotState 
   const cut = (e.metadata as { interrupted?: { runId?: unknown; reason?: unknown } } | undefined)?.interrupted;
   s = { ...s, cutRun: cut && typeof cut.runId === "string" ? { runId: cut.runId, ...(typeof cut.reason === "string" && cut.reason ? { reason: cut.reason } : {}) } : null };
   const t0 = s.turnStartedAt;
-  const seconds = t0 ? Math.max(1, Math.round((now - t0) / 1000)) : undefined;
+  const seconds = secondsOf(e) ?? (t0 ? Math.max(1, Math.round((now - t0) / 1000)) : undefined);
   const turns = [...s.turns];
   const last = turns[turns.length - 1];
   // Respuesta recortada por el servidor (tope de largo, guardia): `true` o `{reason}`.
