@@ -201,9 +201,15 @@ export const Piloto = forwardRef<PilotoHandle, PilotoProps>(function Piloto(prop
   }, [draftText, draftKey]);
 
   // El borrador guardado (`keep`): se pone al montar si la caja no trae ya un texto, y se guarda al escribir.
-  const keep = useMemo(() => (props.keep && props.threadId ? createKeep(props.threadId, props.keep) : null), [props.keep, props.threadId]);
+  // En una conversación que aún no empieza se guarda aparte: su hilo todavía no existe para la app.
+  const keep = useMemo(() => (props.keep ? { own: createKeep(pilot.threadId, props.keep), fresh: createKeep("new", props.keep) } : null), [props.keep, pilot.threadId]);
+  const saveDraft = (text: string) => {
+    if (!keep) return;
+    const own = Boolean(props.threadId || state.turns.length);
+    if (!text) { keep.own?.saveDraft(""); keep.fresh?.saveDraft(""); } else (own ? keep.own : keep.fresh)?.saveDraft(text);
+  };
   useEffect(() => {
-    const saved = keep?.draft();
+    const saved = (props.threadId ? keep?.own : keep?.fresh)?.draft();
     if (saved && !draftText && !composerBox.current?.querySelector("textarea")?.value) setDraftState((d) => ({ text: saved, n: d.n + 1 }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [keep]);
@@ -504,7 +510,7 @@ export const Piloto = forwardRef<PilotoHandle, PilotoProps>(function Piloto(prop
         initialValue={draft.text}
         onSubmit={send}
         onDraftChange={props.onDraftChange}
-        onTextChange={(text) => keep?.saveDraft(text)}
+        onTextChange={saveDraft}
         onStop={pilot.stop}
         busy={busy}
         canSteer={pilot.canSteer}
@@ -803,7 +809,7 @@ export const Piloto = forwardRef<PilotoHandle, PilotoProps>(function Piloto(prop
                   ) : (
                     <div className="flex flex-col gap-1.5">
                       <TypingDots />
-                      <WaitLabel since={state.turnStartedAt} step={state.step} showDuration={features.duration !== false} />
+                      <WaitLabel text={state.reconnecting ? t.reconnecting : undefined} since={state.turnStartedAt} step={state.step} showDuration={features.duration !== false} />
                     </div>
                   )
                 )}
@@ -813,7 +819,7 @@ export const Piloto = forwardRef<PilotoHandle, PilotoProps>(function Piloto(prop
                     <WaitLabel text={props.background.label} since={props.background.since} showDuration={features.duration !== false} />
                   </div>
                 )}
-                {state.reconnecting && <p role="status" data-reconnecting className="text-sm text-text-tertiary">{t.reconnecting}</p>}
+                {state.reconnecting && (!busy || toolRunning || cards.length > 0 || Waiting) && <p role="status" data-reconnecting className="text-sm text-text-tertiary">{t.reconnecting}</p>}
                 {notice && <p className="text-sm text-text-tertiary">{notice}</p>}
                 {error && <p className="text-sm text-text-danger">{error}</p>}
               </div>

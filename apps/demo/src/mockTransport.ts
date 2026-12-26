@@ -34,6 +34,13 @@ export function setMockModel(value: string) {
   model = value;
 }
 
+/** Los hilos a los que se les cayó la red: cuántas veces falla todavía y lo que ya había quedado escrito. */
+const dropped = new Map<string, { fails: number; messages: { id: string; role: "user" | "assistant"; content: string }[] }>();
+
+const art = (inner: string, bg: string) => "data:image/svg+xml;charset=utf-8," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 240"><rect width="320" height="240" fill="${bg}"/>${inner}</svg>`);
+const CUP = art('<ellipse cx="160" cy="196" rx="104" ry="14" fill="#e2b98a"/><path d="M92 96h118v44a52 52 0 0 1-52 52h-14a52 52 0 0 1-52-52z" fill="#fff"/><path d="M210 108h16a22 22 0 0 1 0 44h-18" fill="none" stroke="#fff" stroke-width="13"/><ellipse cx="151" cy="97" rx="59" ry="12" fill="#6b3f2a"/><path d="M130 72q-12-16 0-30M154 68q-12-18 0-34M178 72q-12-16 0-30" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" opacity=".8"/>', "#f3d3a8");
+const SHOP = art('<rect y="186" width="320" height="54" fill="#3f5a7a"/><rect x="70" y="76" width="180" height="116" fill="#fbf3e4"/><path d="M58 70h204l14 36H44z" fill="#e4684f"/><path d="M98 70h40l-4 36H88zM182 70h40l10 36h-46z" fill="#fff"/><rect x="92" y="122" width="72" height="50" rx="4" fill="#ffd36e"/><rect x="186" y="118" width="42" height="74" rx="4" fill="#7a4b34"/><circle cx="262" cy="36" r="16" fill="#ffe9b0"/>', "#5c7fa8");
+
 export function createMockTransport(): PilotTransport {
   return {
     async run(input: RunAgentInput, emit: (e: BaseEvent) => void, signal?: AbortSignal) {
@@ -57,6 +64,20 @@ export function createMockTransport(): PilotTransport {
         e({ type: "TOOL_CALL_RESULT", messageId: id("tool"), toolCallId, content: result });
         return toolCallId;
       };
+
+      // Se cayó la red en este hilo: falla unas veces y al volver manda el hilo como quedó.
+      const cut = dropped.get(threadId);
+      if (cut && !input.messages.length) {
+        if (cut.fails-- > 0) {
+          await sleep(200, signal);
+          throw new TypeError("Failed to fetch");
+        }
+        dropped.delete(threadId);
+        e({ type: "RUN_STARTED", threadId, runId });
+        e({ type: "MESSAGES_SNAPSHOT", messages: cut.messages });
+        e({ type: "RUN_FINISHED", threadId, runId, outcome: { type: "success" } });
+        return;
+      }
 
       e({ type: "RUN_STARTED", threadId, runId });
       // El estado del agente: el modelo y sus opciones (lo pinta el plugin `modelPicker`).
@@ -107,6 +128,27 @@ export function createMockTransport(): PilotTransport {
         }
         page({ event: "page-ready", pageId, n: 1, url: "https://example.com/cafe", title: "Café Brasa Nocturna", seconds: 3 });
         await say("Lista: tres secciones (portada, menú y contacto).");
+        e({ type: "RUN_FINISHED", threadId, runId, outcome: { type: "success" } });
+        return;
+      }
+
+      if (/red|internet|offline|connection/i.test(text)) {
+        const reply = "La red se cayó a media respuesta y el trabajo siguió en el servidor. Al volver, el hilo se abrió solo y aquí está completo.";
+        dropped.set(threadId, { fails: 2, messages: [{ id: input.messages[0].id, role: "user", content: text }, { id: id("msg"), role: "assistant", content: reply }] });
+        await say("La red se cayó a media");
+        throw new TypeError("network error");
+      }
+
+      if (/anuncio|propon|\bad\b/i.test(text)) {
+        // Dos preguntas con recomendación: el mismo bloque `ask-user`, con `best`, `details` y `next`.
+        const ask = {
+          question: "¿Qué sale en tu anuncio?",
+          options: ["La taza", "El local"],
+          best: 0,
+          details: [{ line: "Vapor, café recién servido y tu precio.", image: CUP }, { line: "Tu fachada de noche, con la luz prendida.", image: SHOP }],
+          next: [{ question: "¿Cómo cierra?", options: ["Con tu dirección", "Con una promoción"], best: 1, details: [{ line: "«Estamos en la esquina del parque.»" }, { line: "«El segundo café va por nuestra cuenta.»" }] }],
+        };
+        await say(`Te propongo dos caminos.\n\n\`\`\`ask-user\n${JSON.stringify(ask)}\n\`\`\``);
         e({ type: "RUN_FINISHED", threadId, runId, outcome: { type: "success" } });
         return;
       }

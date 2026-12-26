@@ -236,6 +236,28 @@ must be stable (the client uses them to join history pages).
   run going: same `runId`, still busy, tool calls without a result still running. To rewrite only the
   answer's text (a guard, a compaction), `CUSTOM ghosty.replace` (§7) is lighter.
 
+### After a dropped connection
+
+The client reopens the thread by itself, with growing waits for about a minute (a deploy), and right away
+when the network is back. A user message whose answer never arrived is **not repeated blindly**: the client looks for
+it in this snapshot (same `id`, or one more message with that text than before) and sends it again, with the same
+`id`, only if it isn't there. So the backend should:
+
+- answer the reopen with `MESSAGES_SNAPSHOT`, always. Without it the client can't know, and shows an error with *Retry*;
+- keep the client's message `id`, and treat a repeated `id` as "already have it": answer as in a reopen.
+
+### Telling the client that something changed (optional)
+
+Another person wrote, a job finished, a cron ran: the app may have a socket, a webhook or a push that knows. Send **only
+"something changed"**, never the content, and let the client read the thread through this same endpoint
+(`wake` in the client). The signal then needs no permissions of its own, can be lost, repeated or arrive out of order, and there is
+one single way to read the truth. What we learned running it:
+
+- Bursts are normal. Join them into one read, and **don't push the scheduled read further away with each signal**: with
+  constant signals it would never happen. If one is already scheduled, leave it.
+- A signal that arrives while a read is going means one more read afterwards: that read may have started too early.
+- Keep a slow fallback read (every few seconds) wherever a lost signal would leave someone waiting.
+
 ### Long threads (optional)
 
 A backend doesn't have to send the whole thread. It can send the latest messages and announce that
@@ -362,7 +384,8 @@ Unknown names (yours) are kept in the turn too.
 4. An empty `messages` with no `resume` answers `MESSAGES_SNAPSHOT` plus the live run, the pending
    interrupt, or success.
 5. A closed connection never stops a run; `forwardedProps.cancel` does. `409`/`429`/`503` as in §6.
-6. Optional: `STATE_SNAPSHOT`/`STATE_DELTA` with `caps` and `subagents`, steer with `forwardedProps.steer`, `forwardedProps.stopSubagent`, `metadata.interrupted` + `forwardedProps.continueRun`,
+6. A message `id` it already has is not stored twice (§5).
+7. Optional: `STATE_SNAPSHOT`/`STATE_DELTA` with `caps` and `subagents`, steer with `forwardedProps.steer`, `forwardedProps.stopSubagent`, `metadata.interrupted` + `forwardedProps.continueRun`,
    `ghosty.history` for long threads, and deliveries in `metadata.custom`.
 
 Reference: an agent written with LangGraph and served through its official AG-UI adapter

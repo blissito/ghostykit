@@ -51,6 +51,14 @@ on `.piloto` (or a plugin's `vars`). Uploads and voice go in `composer.attachmen
 **Approvals:** the backend ends the run with `RUN_FINISHED.outcome: interrupt` (LangGraph
 `interrupt()`); Piloto shows the card and resumes the run with the answer. Nothing to code in the UI.
 
+**Nothing written is lost, and the connection heals:** reconnecting is built in; don't write retry loops. Add `keep` so the
+draft, the message on its way and the queue survive a reload (pass the same `threadId` back), and
+`wake={(ring) => { socket.on("changed", ring); return () => socket.off("changed", ring); }}` when your own socket knows the thread changed
+(stable function; no data). The backend must answer an empty `messages` with `MESSAGES_SNAPSHOT` and not store a repeated message `id` twice.
+
+**Ask with a recommendation (A or B):** tell the agent to end with an `ask-user` block, with `best` (index it recommends) and `details`
+(`[{line, image}]`, images `https:` or `data:image/`), and `next` for up to two more questions. Piloto draws the cards.
+
 **Side panel:** `usePilotoSplit({ widthKey, openKey })` + `<PilotoSplit split={split} piloto={(v) => …}>`.
 
 **«Señalar» an element of a page:** `ref.current.addReference(elementReference(picked, fileName))`

@@ -204,13 +204,14 @@ export function App() {
           welcome={locale === "en" ? "How can I help with your crons?" : "¿En qué te ayudo con tus crons?"}
           suggestions={
             locale === "en"
-              ? ["Why did the monitor fail?", "Summarize today's runs", "Explain this to me: "]
-              : ["¿Por qué falló el monitor?", "Resume las corridas de hoy", "Explícame esto: "]
+              ? ["Why did the monitor fail?", "Propose an ad for my café", "What if the connection drops?"]
+              : ["¿Por qué falló el monitor?", "Propón un anuncio para mi café", "¿Y si se cae la red?"]
           }
           context={() => ({ screen: "Panel de crons", selected })}
           plugins={PLUGINS}
           onTurnDone={onTurnDone}
-          threadId={new URLSearchParams(typeof location === "undefined" ? "" : location.search).get("thread") ?? undefined}
+          threadId={q.get("thread") ?? undefined}
+          keep
           onSend={(input) => setThread(input.threadId)}
         />
       </main>

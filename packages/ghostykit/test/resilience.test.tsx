@@ -196,6 +196,34 @@ describe("un mensaje nunca se repite a ciegas", () => {
   });
 });
 
+describe("escribir otro antes de la primera respuesta", () => {
+  it("no corta el primero: entra a su turno en cuanto contestan, en orden", async () => {
+    const posts: [string, unknown][] = [];
+    let open!: () => void;
+    const gate = new Promise<void>((r) => (open = r));
+    const transport: PilotTransport = { async run(input, onEvent, signal) {
+      const send = onEvent as unknown as Send;
+      if (!input.messages.length) { send({ type: "RUN_STARTED" }); send({ type: "RUN_FINISHED", outcome: { type: "success" } }); return; }
+      posts.push([input.messages[0].content as string, input.forwardedProps?.steer]);
+      if (posts.length === 1) { await gate; if (signal?.aborted) throw new Error("se cortó el primero"); }
+      send({ type: "RUN_STARTED", runId: posts.length === 1 ? input.runId : input.forwardedProps.steer });
+      if (posts.length === 1) return void (await new Promise<void>((r) => signal!.addEventListener("abort", () => r())));
+      send({ type: "RUN_FINISHED", outcome: { type: "success" } });
+    } };
+    const { pilot, root } = await mount(transport, { threadId: THREAD, steer: true });
+    await act(async () => void pilot().send("uno"));
+    await act(async () => void pilot().send("dos"));
+    expect(posts).toHaveLength(1);
+    expect(pilot().state.queued.map((q) => q.text)).toEqual(["dos"]);
+    await act(async () => open());
+    await tick(20);
+    expect(posts.map((p) => p[0])).toEqual(["uno", "dos"]);
+    expect(posts[1][1]).toBeTruthy(); // como steer del que corre
+    expect(pilot().state).toMatchObject({ busy: false, queued: [], error: null });
+    act(() => root.unmount());
+  });
+});
+
 describe("keep: recargar no pierde nada", () => {
   it("lo que iba en camino: si no llegó sale con su id; si llegó, no", async () => {
     for (const arrived of [false, true]) {
@@ -241,6 +269,27 @@ describe("keep: recargar no pierde nada", () => {
     await act(async () => void on.pilot().send("no pasa"));
     expect(sessionStorage.length + localStorage.length).toBe(0);
     act(() => on.root.unmount());
+  });
+
+  it("chat nuevo: el primer mensaje también se guarda, con el id de su hilo", async () => {
+    const kv = store(), s = server(), a = await mount(s.transport, { keep: kv });
+    s.script = ["refuse", "refuse", "refuse"];
+    await act(async () => void a.pilot().send("primero"));
+    const threadId = a.pilot().threadId;
+    act(() => a.root.unmount());
+    const b = await mount(s.transport, { threadId, keep: kv });
+    await tick(3000);
+    expect(s.said()).toEqual(["primero"]);
+    act(() => b.root.unmount());
+  });
+
+  it("el error propio de un transporte con `status` 4xx no se reintenta", async () => {
+    let n = 0;
+    const { pilot, root } = await mount({ async run() { n++; throw Object.assign(new Error("Sin saldo"), { status: 402 }); } });
+    await act(async () => void pilot().send("hola"));
+    await tick(5000);
+    expect([n, pilot().state.error]).toEqual([1, "Sin saldo"]);
+    act(() => root.unmount());
   });
 
   it("un almacén que truena no tira el chat", async () => {

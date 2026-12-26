@@ -82,7 +82,7 @@ export interface UsePilotOptions {
   /**
    * Lo escrito sobrevive a recargar la página: el borrador (en `<Piloto>`), el mensaje que iba en camino y los que
    * esperaban turno. `true` lo guarda en el navegador; o tu propio almacén. Apagado de origen: guarda texto de la
-   * persona. Pide `threadId`, porque se guarda por hilo. Los adjuntos no se guardan.
+   * persona. Va por hilo: al volver, pasa el mismo `threadId`. Los adjuntos no se guardan.
    */
   keep?: boolean | KeepStore;
   /**
@@ -153,7 +153,10 @@ type Lost = { id: string; text: string; attachments: Attachment[]; seen: number;
 type Heal = { n: number; since: number; lost?: Lost; reason?: string };
 
 /** ¿La falla es de la conexión (red, 5xx) y no el servidor diciendo que no? */
-const isOutage = (err: unknown) => !(err instanceof PilotHttpError) || err.status >= 500;
+const isOutage = (err: unknown) => {
+  const status = (err as { status?: unknown } | null)?.status; // también el error propio de un transporte de la app
+  return typeof status !== "number" || !status || status >= 500;
+};
 const countText = (messages: { role: string; content?: unknown; text?: string }[], text: string) =>
   messages.filter((m) => m.role === "user" && (m.text ?? fromUserMessage(m.content).text) === text).length;
 
@@ -238,6 +241,9 @@ export function usePilot(transport: PilotTransport | null, opts: UsePilotOptions
   const keepRef = useRef<Keep | null>(null);
   /** Se está reabriendo el hilo tras un corte: lo que se mande mientras tanto espera su turno. */
   const healing = useRef(false);
+  /** Salió un mensaje y el servidor aún no contesta nada; `early`: se escribió otro mientras tanto. */
+  const unheard = useRef<string | null>(null);
+  const early = useRef(false);
   /** Se acabó la paciencia: al volver internet o la pestaña, se intenta otra vez. */
   const gaveUp = useRef<Heal | null>(null);
   const healRef = useRef<(h: Heal) => Promise<void>>(async () => {});
@@ -315,10 +321,14 @@ export function usePilot(transport: PilotTransport | null, opts: UsePilotOptions
         const { text, attachments } = fromUserMessage(userMsg.content);
         // Su burbuja ya está en el hilo: antes de mandarlo había una menos.
         lost = { id: userMsg.id, text, attachments, seen: Math.max(0, countText(ref.current.turns, text) - 1), tries: (queuedTries.current.get(userMsg.id) ?? 0) + 1 };
+        unheard.current = lost.id;
         if (!attachments.length) keepRef.current?.begin({ id: lost.id, text, seen: lost.seen });
       }
       const arrived = () => {
-        if (lost) keepRef.current?.end(lost.id);
+        if (lost) {
+          keepRef.current?.end(lost.id);
+          if (unheard.current === lost.id) unheard.current = null;
+        }
         lost = undefined;
       };
       /** Volver a abrir el hilo tras un corte, con espera creciente. */
@@ -341,6 +351,10 @@ export function usePilot(transport: PilotTransport | null, opts: UsePilotOptions
             gotEvent = true;
             // Contestó: el mensaje de este run llegó (el que se perdió antes se busca en el snapshot).
             if (userMsg) arrived();
+            if (early.current) {
+              early.current = false;
+              setTimeout(() => earlyRef.current(), 0);
+            }
             if (healing.current && (!lost || e.type === "MESSAGES_SNAPSHOT")) healing.current = false;
             if (ref.current.reconnecting) commit({ ...ref.current, reconnecting: false, effects: [] });
             optsRef.current.onEvent?.(e);
@@ -519,7 +533,7 @@ export function usePilot(transport: PilotTransport | null, opts: UsePilotOptions
       sentInitial.current = true;
       void sendRef.current(prompt);
     };
-    const keep = opts.keep && opts.threadId ? createKeep(opts.threadId, opts.keep) : null;
+    const keep = opts.keep ? createKeep(threadId, opts.keep) : null;
     keepRef.current = keep;
     if (opts.threadId) {
       setOpening(true)
@@ -563,6 +577,12 @@ export function usePilot(transport: PilotTransport | null, opts: UsePilotOptions
         // Sin el id del run vivo, `steer: true` = «el run vivo del hilo».
         const live = liveRun.current ?? ref.current.runId ?? true;
         if (!steerOn() || !text.trim() || attachments.length) return;
+        // El mensaje anterior aún no tiene respuesta: meter otro cortaría su envío. Se forma y entra en cuanto contesten.
+        if (unheard.current) {
+          early.current = true;
+          commit({ ...ref.current, queued: [...ref.current.queued, { text, tries: 0 }], effects: [] });
+          return;
+        }
         commit(beginSteer(ref.current, text));
         await runNow({ messages: [userMessage(text, [])], forwardedProps: { steer: live } });
         return;
@@ -597,6 +617,16 @@ export function usePilot(transport: PilotTransport | null, opts: UsePilotOptions
     [commit, runNow],
   );
 
+  // Lo que se escribió antes de la primera respuesta entra al turno que ya corre (si ya terminó, sale como los demás).
+  const earlyRef = useRef(() => {});
+  earlyRef.current = () => {
+    const s = ref.current;
+    if (!s.queued.length || !s.busy || !steerOn() || s.queued.some((q) => q.attachments?.length)) return;
+    const { state: next, queued } = takeQueued(s);
+    commit(next);
+    void send(queued.map((q) => q.text).join("\n\n"));
+  };
+
   // Los mensajes en espera salen juntos, como un run normal, cuando ya no hay run ni tarjetas.
   flushRef.current = () => {
     const s = ref.current;
@@ -615,6 +645,8 @@ export function usePilot(transport: PilotTransport | null, opts: UsePilotOptions
     // `cancel` es el runId con el que se arrancó el run (docs/protocol.md §6): el que mandó este cliente
     // o, si se enganchó a uno vivo al abrir el hilo, el de su RUN_STARTED.
     healing.current = false;
+    unheard.current = null;
+    early.current = false;
     const going = keepRef.current?.pending();
     if (going) keepRef.current?.end(going.id);
     const run = liveRun.current ?? (ref.current.busy ? ref.current.runId : null);

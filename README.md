@@ -123,6 +123,33 @@ offer list («Si quieres, puedo:» + 2–5 bullets), its options become buttons;
 `<ReplyChoices options={["Yes", "No"]} question="Ship it?" onChoose={(text) => send(text)} />`
 (also `numbered`, `disabled`, `className`, `buttonClassName`, `questionClassName`, `ariaLabel`).
 
+**A or B, with a recommendation.** The same block can carry more, all of it optional. `options` stays plain
+text, so a client that doesn't know the new fields shows its usual buttons:
+
+```json
+{"question":"What is in your ad?","options":["The cup","The shop"],"best":0,
+ "details":[{"line":"Steam and your price.","image":"https://…/cup.webp"},{"line":"Your shop at night."}],
+ "next":[{"question":"How does it end?","options":["Your address","A discount"],"best":1}]}
+```
+
+With `best` (the index the agent recommends) or `details` (a line and an image per option) the options are
+drawn as big cards, one question at a time, with *You decide* (takes the recommended ones) and *I'd rather
+type*. 2–4 options, up to 3 questions; images only `https:` or `data:image/…`, always in an `<img>`. If the
+extra fields are malformed, the text buttons stay. One question answers with the option's text; several, with
+one «question option» line each. `<Picks questions={…} onChoose={(text, chosen) => send(text)} />` works on its own.
+
+**Connection.** A dropped answer or a server that is restarting heals by itself: the thread is reopened with
+growing waits for about a minute (`pilot.state.reconnecting`, "Reconnecting…"), right away when the network
+is back. A message whose answer was lost is looked up in the reopened thread and sent again, with the same id, only if it
+isn't there. A `4xx` is shown at once.
+
+- `keep` (off by default, because it stores what people type): the draft, the message on its way and the queued
+  ones survive a reload. `true` uses the browser's storage; or pass your own `{ get, set, remove }`. Attachments aren't
+  stored. Pass the same `threadId` when you come back.
+- `wake={(ring) => socket.on("changed", ring)}` (return how to disconnect): your own socket or push says that
+  something changed and the chat reads the thread again. No data goes through `ring()`; bursts become one read, and
+  while the chat is busy it waits. Keep `wake` stable (module scope or `useCallback`).
+
 Subagents (`state.subagents.tasks`) are `pilot.subagents`; `pilot.stopSubagent(id)` stops one, and
 `<Subagents pilot={pilot} />` is a ready-made bar ("2 agents working", one row each, *Stop*). A
 message the server can't take while a run is live (`409 run_active`) waits in `pilot.state.queued`

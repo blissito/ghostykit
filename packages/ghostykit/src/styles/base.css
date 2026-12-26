@@ -719,7 +719,7 @@
 .piloto .gk-picks-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
 .piloto .gk-picks-ask { font-size: 16px; line-height: 22px; font-weight: 600; color: var(--piloto-text); animation: gs-paso-in 0.3s ease-out both; }
 .piloto .gk-picks-dots { display: flex; gap: 5px; margin-left: auto; }
-.piloto .gk-picks-dots i { width: 6px; height: 6px; border-radius: 99px; background: var(--piloto-border); transition: background-color 0.25s; }
+.piloto .gk-picks-dots i { width: 6px; height: 6px; border-radius: 99px; background: color-mix(in srgb, var(--piloto-text) 24%, transparent); transition: background-color 0.25s; }
 .piloto .gk-picks-dots i[data-on] { background: var(--piloto-accent-strong); }
 .piloto .gk-picks-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 12px; }
 .piloto .gk-pick {

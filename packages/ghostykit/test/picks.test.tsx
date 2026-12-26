@@ -95,4 +95,11 @@ describe("keep en <Piloto>", () => {
     expect(localStorage.length).toBe(0);
     act(() => root.unmount());
   });
+  it("sin hilo todavía, el borrador del chat nuevo también regresa", async () => {
+    createKeep("new")!.saveDraft("vendo pan");
+    const el = document.body.appendChild(document.createElement("div")), root = createRoot(el);
+    await act(async () => root.render(<Piloto transport={transport} keep />));
+    expect(el.querySelector("textarea")!.value).toBe("vendo pan");
+    act(() => root.unmount());
+  });
 });
