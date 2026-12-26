@@ -661,12 +661,12 @@ export function Composer({
             <button
               type="button"
               onClick={() => {
-                if (!busy || sendLive) {
-                  if (busy) sentAt.current = Date.now();
-                  return void submit();
-                }
-                // Al mandar, este mismo botón vuelve a ser «Detener»: un doble toque no debe cortar el turno.
-                if (Date.now() - sentAt.current > 700) onStop?.();
+                if (!busy) return void submit();
+                // Un doble toque a medio run manda una sola vez, y tampoco corta el turno: al mandar, este mismo botón vuelve a ser «Detener».
+                if (Date.now() - sentAt.current < 700) return;
+                if (!sendLive) return onStop?.();
+                sentAt.current = Date.now();
+                void submit();
               }}
               disabled={(!busy && !canSend) || uploading}
               aria-label={busy && !sendLive ? t.stop : uploading ? t.uploading : t.send}

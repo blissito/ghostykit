@@ -22,7 +22,8 @@ describe("mandar a medio run", () => {
     const onSubmit = vi.fn(), onStop = vi.fn(), box = document.body.appendChild(document.createElement("div")), root = createRoot(box);
     await act(async () => root.render(<Composer busy initialValue="ponle rojo" onSubmit={onSubmit} onStop={onStop} />));
     const button = () => box.querySelector<HTMLButtonElement>(".gc-send")!;
-    await act(async () => button().click());
+    // Dos en el mismo instante, y otro cuando ya es «Detener»
+    await act(async () => { button().click(); button().click(); });
     await act(async () => button().click());
     expect(onSubmit).toHaveBeenCalledTimes(1);
     expect(onStop).not.toHaveBeenCalled();
