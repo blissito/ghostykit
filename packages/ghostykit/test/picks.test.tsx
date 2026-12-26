@@ -102,4 +102,18 @@ describe("keep en <Piloto>", () => {
     expect(el.querySelector("textarea")!.value).toBe("vendo pan");
     act(() => root.unmount());
   });
+  it("al mandar el primer mensaje, la caja queda vacía: no regresa el borrador con el que nació ni se guarda lo enviado", async () => {
+    createKeep("new")!.saveDraft("texto de otro día");
+    const transport = { async run(_: unknown, on: (e: never) => void) { for (const e of [{ type: "RUN_STARTED" }, { type: "RUN_FINISHED", outcome: { type: "success" } }]) on(e as never); } };
+    const el = document.body.appendChild(document.createElement("div")), root = createRoot(el);
+    await act(async () => root.render(<Piloto transport={transport} keep />));
+    const box = () => el.querySelector("textarea")!;
+    await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(box(), "vendo pan"); box().dispatchEvent(new Event("input", { bubbles: true })); });
+    await act(async () => { box().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); });
+    await act(async () => {});
+    expect(el.textContent).toContain("vendo pan");
+    expect(box().value).toBe("");
+    expect(createKeep("new")!.draft()).toBe("");
+    act(() => root.unmount());
+  });
 });

@@ -349,6 +349,9 @@ export function Composer({
     }
     onSubmit(body, atts);
     setValue("");
+    // Se avisa ya, no en el efecto: al mandar el primer mensaje esta caja se desmonta y el efecto no llega a correr
+    textSeen.current = "";
+    textChange.current?.("");
     setNotice(null);
     for (const a of files) if (a.file) releaseUrl(a.url);
     setFiles([]);

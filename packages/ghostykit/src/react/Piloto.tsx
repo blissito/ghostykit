@@ -191,26 +191,31 @@ export const Piloto = forwardRef<PilotoHandle, PilotoProps>(function Piloto(prop
   const draftText = typeof props.draft === "string" ? props.draft : props.draft?.text;
   const draftKey = typeof props.draft === "object" && props.draft ? props.draft.key : undefined;
   const [draft, setDraftState] = useState<{ text: string; n: number }>(() => ({ text: draftText ?? "", n: 0 }));
+  // Lo último que hubo en la caja. Al empezar la conversación la caja se vuelve a montar en otro lugar: sigue con esto,
+  // no con el texto con el que nació (que ya se cambió o ya se mandó).
+  const boxText = useRef(draft.text);
+  const putDraft = (text: string) => { boxText.current = text; setDraftState((d) => ({ text, n: d.n + 1 })); };
   const draftSeen = useRef(`${draftText}\u0000${draftKey}`);
   useEffect(() => {
     const id = `${draftText}\u0000${draftKey}`;
     if (draftText == null || id === draftSeen.current) return;
     draftSeen.current = id;
     // El composer se vuelve a montar con el texto y se enfoca solo (cursor al final).
-    setDraftState((d) => ({ text: draftText, n: d.n + 1 }));
+    putDraft(draftText);
   }, [draftText, draftKey]);
 
   // El borrador guardado (`keep`): se pone al montar si la caja no trae ya un texto, y se guarda al escribir.
   // En una conversación que aún no empieza se guarda aparte: su hilo todavía no existe para la app.
   const keep = useMemo(() => (props.keep ? { own: createKeep(pilot.threadId, props.keep), fresh: createKeep("new", props.keep) } : null), [props.keep, pilot.threadId]);
   const saveDraft = (text: string) => {
+    boxText.current = text;
     if (!keep) return;
     const own = Boolean(props.threadId || state.turns.length);
     if (!text) { keep.own?.saveDraft(""); keep.fresh?.saveDraft(""); } else (own ? keep.own : keep.fresh)?.saveDraft(text);
   };
   useEffect(() => {
     const saved = (props.threadId ? keep?.own : keep?.fresh)?.draft();
-    if (saved && !draftText && !composerBox.current?.querySelector("textarea")?.value) setDraftState((d) => ({ text: saved, n: d.n + 1 }));
+    if (saved && !draftText && !composerBox.current?.querySelector("textarea")?.value) putDraft(saved);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [keep]);
 
@@ -220,7 +225,7 @@ export const Piloto = forwardRef<PilotoHandle, PilotoProps>(function Piloto(prop
     if (!returned) return;
     const typed = composerBox.current?.querySelector("textarea")?.value ?? "";
     const text = [returned.text, typed].filter((x) => x.trim()).join("\n\n");
-    setDraftState((d) => ({ text, n: d.n + 1 }));
+    putDraft(text);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [returned?.n]);
 
@@ -507,7 +512,7 @@ export const Piloto = forwardRef<PilotoHandle, PilotoProps>(function Piloto(prop
       <ReferenceChips references={pointedRefs} onRemove={removeRef} onActivate={props.onReferenceClick} />
       <Composer
         key={draft.n}
-        initialValue={draft.text}
+        initialValue={boxText.current}
         onSubmit={send}
         onDraftChange={props.onDraftChange}
         onTextChange={saveDraft}
