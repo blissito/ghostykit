@@ -86,6 +86,12 @@ describe("pasos", () => {
     const g = groupSteps(tools, (t) => stepLabel(t, {}));
     expect(g).toEqual([{ tool: { ...tools[1], id: "a" }, times: 3 }]);
   });
+
+  it("un paso que se repite baja a su último lugar: el de ahora queda al final", () => {
+    const step = (id: string, label: string, status = "completed") => ({ id, label, status }) as never;
+    const g = groupSteps([step("1", "Preparo todo"), step("2", "Escribo la historia"), step("3", "Preparo todo", "in_progress")], (t) => stepLabel(t, {}));
+    expect(g.map((x) => [x.tool.label, x.times, x.tool.status])).toEqual([["Escribo la historia", 1, "completed"], ["Preparo todo", 2, "in_progress"]]);
+  });
 });
 
 describe("texto", () => {

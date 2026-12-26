@@ -82,7 +82,8 @@ export function summarizeTools(tools: ToolEntry[], verbs: ToolVerbs): string {
 }
 
 /**
- * Pasos iguales (mismo rótulo y detalle) en UN renglón con «×3», en el orden en que aparecieron.
+ * Pasos iguales (mismo rótulo y detalle) en UN renglón con «×3», en el lugar de su ÚLTIMA vez: lo que se
+ * está haciendo ahora queda siempre abajo, después de lo ya hecho.
  * El representante es el ÚLTIMO (su estado es el vigente), salvo que otro siga corriendo o haya
  * fallado: eso manda.
  */
@@ -96,6 +97,8 @@ export function groupSteps(tools: ToolEntry[], label: (t: ToolEntry) => string):
       continue;
     }
     g.times++;
+    groups.delete(k); // regresa al final: el paso de ahora nunca se pinta arriba de los que ya pasaron
+    groups.set(k, g);
     const wins = isRunning(t) || t.status === "failed" || !(isRunning(g.tool) || g.tool.status === "failed");
     if (wins) g.tool = { ...t, id: g.tool.id };
   }
