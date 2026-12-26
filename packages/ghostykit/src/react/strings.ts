@@ -1,5 +1,11 @@
 // Todo lo que Piloto dice, en español (default) e inglés. Una app cambia lo que quiera con `strings`.
 
+/** Lo que duró un turno: en segundos sólo si no llega al minuto («45 s», «2 min 59 s», «3 min»). */
+export function spent(seconds: number): string {
+  const n = Math.max(0, Math.round(seconds)), min = Math.floor(n / 60), rest = n % 60;
+  return min === 0 ? `${n} s` : rest === 0 ? `${min} min` : `${min} min ${rest} s`;
+}
+
 export interface PilotStrings {
   /** Para formatear números y moneda. */
   numberLocale: string;
@@ -146,7 +152,7 @@ export const STRINGS_ES: PilotStrings = {
   copy: "Copiar",
   copied: "Copiado",
   copyMessage: "Copiar mensaje",
-  worked: (s) => `Trabajó ${s} s`,
+  worked: (s) => `Trabajó ${spent(s)}`,
   stepsExpand: "Ver el detalle de los pasos",
   stepsCollapse: "Plegar los pasos",
   earlierSteps: (n) => (n === 1 ? "1 paso antes" : `${n} pasos antes`),
@@ -239,7 +245,7 @@ export const STRINGS_EN: PilotStrings = {
   copy: "Copy",
   copied: "Copied",
   copyMessage: "Copy message",
-  worked: (s) => `Worked ${s} s`,
+  worked: (s) => `Worked ${spent(s)}`,
   stepsExpand: "See step details",
   stepsCollapse: "Collapse the steps",
   earlierSteps: (n) => (n === 1 ? "1 earlier step" : `${n} earlier steps`),
