@@ -1,7 +1,8 @@
 // Markdown en streaming (Streamdown). PORTADO de Ghosty Studio (`Markdown.tsx`, `LinkSafetyModal.tsx`):
 // mismo `.ghosty-md`, mismo aviso de enlace externo. Las tarjetas del CRM de Ghosty van por `transform`.
 import { Check, ExternalLink, X } from "lucide-react";
-import { useContext, useState, type MouseEvent as ReactMouseEvent } from "react";
+import { useCallback, useContext, useEffect, useState, type MouseEvent as ReactMouseEvent } from "react";
+import { createPortal } from "react-dom";
 import { Streamdown, type LinkSafetyModalProps } from "streamdown";
 import { rootProps, TurnContext, usePiloto } from "./context";
 import { ChunkedBlock, ChunksContext, useChunkRegistry } from "./TextAtPace";
@@ -10,7 +11,22 @@ import { ChunkedBlock, ChunksContext, useChunkRegistry } from "./TextAtPace";
 export function LinkSafetyModal({ isOpen, onClose, onConfirm, url }: LinkSafetyModalProps) {
   const { strings: t, skin } = usePiloto();
   const [copied, setCopied] = useState(false);
+  // Sale del mensaje: ahí heredaba su letra (cursivas) y un ancestro animado lo dejaba debajo de la app o recortado. Al `body`,
+  // o a la raíz del widget embebido, que es donde están sus estilos.
+  const [host, setHost] = useState<Element | ShadowRoot | null>(null);
+  const place = useCallback((el: HTMLElement | null) => {
+    if (!el) return;
+    const root = el.getRootNode();
+    setHost(root instanceof ShadowRoot ? root : document.body);
+  }, []);
+  useEffect(() => {
+    if (!isOpen) return;
+    const escape = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    document.addEventListener("keydown", escape);
+    return () => document.removeEventListener("keydown", escape);
+  }, [isOpen, onClose]);
   if (!isOpen) return null;
+  if (!host) return <span hidden ref={place} />;
   const copy = async () => {
     await navigator.clipboard?.writeText(url).catch(() => {});
     setCopied(true);
@@ -20,11 +36,11 @@ export function LinkSafetyModal({ isOpen, onClose, onConfirm, url }: LinkSafetyM
     window.open(url, "_blank", "noopener,noreferrer");
     onConfirm();
   };
-  // Streamdown lo monta en un portal, fuera de `.piloto`: se re-abre el alcance aquí, en oscuro
+  // Fuera de `.piloto`: se re-abre el alcance aquí, en oscuro
   // (como en Ghosty: sobre el chat se lee como aviso del sistema, no como otra app).
-  return (
+  return createPortal(
     <div {...rootProps("dark", skin)} style={{ display: "contents" }}>
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4" onClick={onClose} role="presentation">
+      <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-black/60 px-4" onClick={onClose} role="presentation">
         <div
           className="w-full max-w-md rounded-2xl border border-border-primary bg-background-primary p-6 shadow-2xl"
           onClick={(e) => e.stopPropagation()}
@@ -64,7 +80,8 @@ export function LinkSafetyModal({ isOpen, onClose, onConfirm, url }: LinkSafetyM
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    host,
   );
 }
 
