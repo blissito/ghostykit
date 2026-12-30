@@ -73,6 +73,10 @@ const agent = new LangGraphAgent({ graphId: "crons", deploymentUrl: "http://loca
 [`examples/langgraph`](examples/langgraph); the playground can point at it with
 `?backend=agui&url=http://localhost:8000/agent`.
 
+## Native apps
+
+iPhone, Mac and Android get the same engine, the paced text and swipeable calendars in Swift and Kotlin, without a WebView: [docs/native.md](docs/native.md).
+
 ## The contract
 
 One `POST <url>` with an AG-UI `RunAgentInput`, answered by a stream of standard AG-UI events. That's
