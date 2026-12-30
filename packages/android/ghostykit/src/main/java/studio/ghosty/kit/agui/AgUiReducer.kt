@@ -2,6 +2,7 @@ package studio.ghosty.kit.agui
 
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlin.math.roundToInt
 
 /** Cómo cerró el último run (`RUN_FINISHED.outcome.type`, o `RUN_ERROR`). */
 enum class AgUiOutcome { SUCCESS, INTERRUPT, CANCELLED, ERROR }
@@ -48,6 +49,8 @@ data class AgUiMessage(
     val live: Boolean = false,
     /** Todavía se está escribiendo. */
     val open: Boolean = false,
+    /** Letra donde iba este mensaje al empezar el último paso: lo de antes es narración. */
+    internal val cut: Int = 0,
 ) {
     val isUser: Boolean get() = role == "user"
 }
@@ -80,6 +83,9 @@ data class AgUiRunState(
     val agentState: JSONObject? = null,
     /** El `stepName` abierto. */
     val step: String? = null,
+    /** Cuánto tardó el último run, en segundos: lo que midió el servidor (`RUN_FINISHED.metadata.seconds`) o, si no lo dice, este teléfono. */
+    val seconds: Int? = null,
+    internal val startedAtMs: Long? = null,
 ) {
     val finished: Boolean get() = outcome != null
 
@@ -101,16 +107,17 @@ object AgUiReducer {
             "RUN_STARTED" -> state.copy(
                 busy = true, runId = event.runId ?: state.runId, threadId = e.text("threadId") ?: state.threadId,
                 outcome = null, error = null, errorCode = null, interrupts = emptyList(),
+                seconds = null, startedAtMs = now,
             )
             "TEXT_MESSAGE_START" -> open(state, e)
             "TEXT_MESSAGE_CONTENT" -> append(state, e)
             // La forma compacta abre el mensaje sola
             "TEXT_MESSAGE_CHUNK" -> append(if (e.text("messageId") == null) state else open(state, e), e)
             "TEXT_MESSAGE_END" -> state.copy(messages = state.messages.map { if (it.open && it.id == e.optString("messageId")) it.copy(open = false) else it })
-            "TOOL_CALL_START" -> upsertTool(state, e.optString("toolCallId"), e.optString("toolCallName"), e.text("kind")).copy(busy = true, live = true)
+            "TOOL_CALL_START" -> upsertTool(cut(state, e.optString("toolCallId")), e.optString("toolCallId"), e.optString("toolCallName"), e.text("kind")).copy(busy = true, live = true)
             "TOOL_CALL_CHUNK" -> {
                 val id = e.optString("toolCallId")
-                val started = if (state.tools.none { it.id == id }) upsertTool(state, id, e.optString("toolCallName"), e.text("kind")) else state
+                val started = if (state.tools.none { it.id == id }) upsertTool(cut(state, id), id, e.optString("toolCallName"), e.text("kind")) else state
                 appendArgs(started, id, e.optString("delta")).copy(busy = true, live = true)
             }
             "TOOL_CALL_ARGS" -> appendArgs(state, e.optString("toolCallId"), e.optString("delta"))
@@ -167,8 +174,14 @@ object AgUiReducer {
         return if (entering) sent else sent.copy(tools = emptyList(), args = emptyMap(), thought = "", outcome = null, error = null, errorCode = null, interrupts = emptyList(), live = false)
     }
 
-    /** No llegó: su mensaje se quita (la app suele regresar el texto a la caja). */
-    fun forget(state: AgUiRunState, id: String): AgUiRunState = state.copy(messages = state.messages.filter { it.id != id })
+    /** No llegó: el mensaje de la persona se quita (la app suele regresar el texto a la caja). Un turno que siga vivo no se toca. */
+    fun forget(state: AgUiRunState, id: String): AgUiRunState = state.copy(messages = state.messages.filterNot { it.isUser && it.id == id })
+
+    /** Empieza un paso nuevo: lo escrito hasta aquí ya es narración. */
+    private fun cut(state: AgUiRunState, toolId: String): AgUiRunState {
+        val last = state.answer.lastOrNull() ?: return state
+        return if (state.tools.any { it.id == toolId }) state else state.copy(messages = state.messages.map { if (it.id == last.id) it.copy(cut = it.text.length) else it })
+    }
 
     private fun open(state: AgUiRunState, e: JSONObject): AgUiRunState {
         val id = e.text("messageId") ?: return state
@@ -195,7 +208,7 @@ object AgUiReducer {
     /** El snapshot manda (§5), pero no pierde lo que sólo se sabe en vivo: qué se escribió aquí y los rótulos de los pasos. */
     private fun snapshot(state: AgUiRunState, fresh: List<AgUiMessage>): AgUiRunState {
         val known = state.messages.associateBy { it.id }
-        val messages = fresh.map { m -> if (known[m.id]?.live == true) m.copy(live = true) else m }
+        val messages = fresh.map { m -> known[m.id]?.let { m.copy(live = it.live, cut = it.cut) } ?: m }
         val tail = messages.drop(messages.indexOfLast { it.isUser } + 1).flatMap { it.tools }
         val tools = tail.map { tool ->
             val old = state.tools.firstOrNull { it.id == tool.id } ?: return@map tool
@@ -211,10 +224,12 @@ object AgUiReducer {
             if (id == null) state else (if (state.tools.none { it.id == id }) upsertTool(state, id, "", null) else state)
                 .let { s -> s.copy(tools = s.tools.map { if (it.id == id) AgentTools.label(it, value) else it }) }
         }
-        // El texto final corregido: reemplaza el último mensaje del asistente
+        // El texto final corregido. La narración (otros mensajes, o lo que éste dijo antes de su último paso) se queda
         name == "ghosty.replace" -> {
-            val content = value.text("content"); val last = state.answer.lastOrNull()
-            if (content == null || last == null) state else state.copy(messages = state.messages.map { if (it.id == last.id) it.copy(text = content) else it })
+            val content = value.text("content"); val id = value.text("messageId")
+            val target = if (id == null) state.answer.lastOrNull() else state.messages.lastOrNull { it.role == "assistant" && it.id == id }
+            if (content == null || target == null) state
+            else state.copy(messages = state.messages.map { if (it.id == target.id) it.copy(text = listOf(it.text.take(it.cut).trimEnd(), content).filter(String::isNotEmpty).joinToString("\n\n")) else it })
         }
         name == "ghosty.title" -> state.copy(title = value.text("title")?.trim() ?: state.title)
         else -> state
@@ -236,7 +251,10 @@ object AgUiReducer {
             outcome?.optString("type") == "cancelled" -> AgUiOutcome.CANCELLED
             else -> AgUiOutcome.SUCCESS
         }
-        return closed(state).copy(outcome = type, interrupts = interrupts, tools = if (type == AgUiOutcome.CANCELLED) closeRunning(state.tools) else state.tools)
+        // Lo que midió el servidor gana: el reloj de aquí arranca tarde si abrieron el hilo a la mitad
+        val seconds = e.optJSONObject("metadata")?.takeIf { it.opt("seconds") is Number }?.optInt("seconds")
+            ?: state.startedAtMs?.let { ((now - it) / 1000f).roundToInt().coerceAtLeast(1) }
+        return closed(state).copy(seconds = seconds, startedAtMs = null, outcome = type, interrupts = interrupts, tools = if (type == AgUiOutcome.CANCELLED) closeRunning(state.tools) else state.tools)
     }
 
     private fun toInterrupt(json: JSONObject, tools: List<AgentTool>, clockOffset: Long): AgUiInterrupt? {

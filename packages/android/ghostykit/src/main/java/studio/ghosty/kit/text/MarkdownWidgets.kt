@@ -237,7 +237,7 @@ private sealed interface ImageLoad {
 @Composable
 internal fun MarkdownImage(url: String, title: String, style: MarkdownStyle) {
     val load = style.actions.loadImage
-    if (load == null) { BasicText(title.ifBlank { style.theme.labels.image }, style.wide(), style.body.copy(color = style.ink2)); return }
+    if (load == null || !style.theme.images(url)) { BasicText(title.ifBlank { style.theme.labels.image }, style.wide(), style.body.copy(color = style.ink2)); return }
     val shape = RoundedCornerShape(style.theme.radii.block)
     val state by produceState<ImageLoad>(ImageLoad.Loading, url) { value = load(url)?.let(ImageLoad::Ready) ?: ImageLoad.Failed }
     when (val now = state) {

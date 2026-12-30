@@ -209,4 +209,24 @@ class AgUiReducerTest {
         assertEquals("RUN_STARTED", ev(frame.json).type)
         assertNull(decoder.feed(""))
     }
+
+    @Test fun replaceKeepsTheNarration() {
+        val step = """{"type":"TOOL_CALL_START","toolCallId":"t","toolCallName":"x"}"""
+        fun say(id: String, text: String) = """{"type":"TEXT_MESSAGE_CONTENT","messageId":"$id","delta":"$text"}"""
+        fun fix(id: String) = """{"type":"CUSTOM","name":"ghosty.replace","value":{"messageId":"$id","content":"Bien"}}"""
+        assertEquals(listOf("Reviso.", "Bien"), run(say("a", "Reviso."), step, say("b", "Mal"), fix("b")).messages.map { it.text })
+        assertEquals("también si todo va en un solo mensaje", "Reviso.\n\nBien", run(say("a", "Reviso."), step, say("a", "Mal"), fix("a")).text)
+        assertEquals("un id ajeno no toca nada", "Mal", run(say("a", "Mal"), fix("z")).text)
+    }
+
+    @Test fun serverSecondsWinOverTheLocalClock() {
+        val open = AgUiReducer.reduce(AgUiRunState(), ev("""{"type":"RUN_STARTED","runId":"r"}"""), now = 1_000)
+        assertEquals(4, AgUiReducer.reduce(open, ev("""{"type":"RUN_FINISHED"}"""), now = 5_000).seconds)
+        assertEquals(90, AgUiReducer.reduce(open, ev("""{"type":"RUN_FINISHED","metadata":{"seconds":90}}"""), now = 5_000).seconds)
+    }
+
+    @Test fun onlyAPersonsMessageCanBeForgotten() {
+        val s = AgUiReducer.beginSend(run("""{"type":"TEXT_MESSAGE_CONTENT","messageId":"r1","delta":"Hola"}"""), "m1", "adiós")
+        assertEquals(listOf("r1"), AgUiReducer.forget(AgUiReducer.forget(s, "m1"), "r1").messages.map { it.id })
+    }
 }

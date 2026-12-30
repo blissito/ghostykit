@@ -70,7 +70,11 @@ data class GhostykitStyle(
     val typography: GhostykitTypography = GhostykitTypography(),
     val radii: GhostykitRadii = GhostykitRadii(),
     val labels: GhostykitLabels = GhostykitLabels(),
+    /** Qué direcciones de imagen son de fiar. De fábrica ninguna: bajar una le avisa a quien la puso. La que no pasa enseña su texto y no se pide. */
+    val images: (String) -> Boolean = NoImages,
 )
+
+private val NoImages: (String) -> Boolean = { false }
 
 val LocalGhostykitStyle = staticCompositionLocalOf { GhostykitStyle() }
 
@@ -81,8 +85,9 @@ fun GhostykitTheme(
     typography: GhostykitTypography = GhostykitTheme.style.typography,
     radii: GhostykitRadii = GhostykitTheme.style.radii,
     labels: GhostykitLabels = GhostykitTheme.style.labels,
+    images: (String) -> Boolean = GhostykitTheme.style.images,
     content: @Composable () -> Unit,
-) = CompositionLocalProvider(LocalGhostykitStyle provides GhostykitStyle(colors, typography, radii, labels), content = content)
+) = CompositionLocalProvider(LocalGhostykitStyle provides GhostykitStyle(colors, typography, radii, labels, images), content = content)
 
 object GhostykitTheme {
     val style: GhostykitStyle @Composable @ReadOnlyComposable get() = LocalGhostykitStyle.current

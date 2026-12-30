@@ -72,6 +72,8 @@ fun MarkdownText(
     val content = @Composable {
         Column(style.wide(), verticalArrangement = Arrangement.spacedBy(style.spacing)) {
             blocks.forEachIndexed { index, block ->
+                // Sin su renglón de guiones se verían las barras crudas: la tabla espera a tenerlo
+                if (pacing && isHalfTable(block)) return@forEachIndexed
                 key(index) {
                     MarkdownChunk(
                         markdown = block,
@@ -119,18 +121,22 @@ internal fun splitMarkdownBlocks(markdown: String): List<String> {
     val current = StringBuilder()
     var inCode = false
     var lastLine: String? = null
+    // Viñetas o números, del último punto de primer nivel: dos listas de distinta clase no se pegan
+    var kind: Char? = null
 
     fun close() {
         val text = current.toString().trim('\n', '\r')
         if (text.isNotBlank()) blocks += text
         current.setLength(0)
         lastLine = null
+        kind = null
     }
 
     fun append(line: String) {
         if (current.isNotEmpty()) current.append('\n')
         current.append(line)
         if (line.isNotBlank()) lastLine = line
+        if (line.firstOrNull()?.isWhitespace() == false) listKind(line)?.let { kind = it }
     }
 
     val lines = markdown.split('\n')
@@ -146,7 +152,7 @@ internal fun splitMarkdownBlocks(markdown: String): List<String> {
             // Aire entre dos elementos de lista: es la MISMA lista.
             var next: String? = null
             for (j in i + 1 until lines.size) if (lines[j].isNotBlank()) { next = lines[j]; break }
-            if (isListLine(lastLine) && (isListLine(next) || next?.startsWith("  ") == true)) append(line) else close()
+            if (isListLine(lastLine) && (next?.startsWith("  ") == true || listKind(next).let { it != null && (kind == null || it == kind) })) append(line) else close()
             continue
         }
         append(line)
@@ -155,14 +161,25 @@ internal fun splitMarkdownBlocks(markdown: String): List<String> {
     return blocks
 }
 
-private fun isListLine(line: String?): Boolean {
+private fun isListLine(line: String?) = listKind(line) != null
+
+/** `-` = viñeta, `1` = número, `null` = no es un punto de lista. */
+private fun listKind(line: String?): Char? {
     val l = line?.trim().orEmpty()
-    if (l.isEmpty()) return false
-    if (l.startsWith("- ") || l.startsWith("* ") || l.startsWith("+ ")) return true
+    if (l.isEmpty()) return null
+    if (l.startsWith("- ") || l.startsWith("* ") || l.startsWith("+ ")) return '-'
     val digits = l.takeWhile(Char::isDigit)
-    if (digits.isEmpty()) return false
+    if (digits.isEmpty()) return null
     val rest = l.substring(digits.length)
-    return rest.startsWith(". ") || rest.startsWith(") ")
+    return if (rest.startsWith(". ") || rest.startsWith(") ")) '1' else null
+}
+
+/** Una tabla que apenas empieza: todavía no llega completo su renglón de guiones. */
+internal fun isHalfTable(block: String): Boolean {
+    if (!block.trimStart().startsWith("|")) return false
+    val lines = block.trim().split('\n')
+    val bars = lines.first().count { it == '|' }
+    return lines.drop(1).none { l -> '-' in l && l.all { it in "|-: " } && l.count { it == '|' } >= bars }
 }
 
 /**

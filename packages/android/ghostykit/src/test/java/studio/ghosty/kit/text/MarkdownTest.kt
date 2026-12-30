@@ -9,6 +9,7 @@ import org.commonmark.node.Node
 import org.commonmark.node.Paragraph
 import org.commonmark.node.Text
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -65,5 +66,20 @@ class MarkdownTest {
         val live = memory.of("b", live = true)!!
         assertEquals(0, live.released)
         assertSame("al volver la fila, sigue donde iba", live, memory.of("b", live = false))
+    }
+
+    @Test fun twoDifferentListsStayApart() {
+        assertEquals(listOf("1. uno", "- a\n\n- b"), splitMarkdownBlocks("1. uno\n\n- a\n\n- b"))
+        assertEquals("lo sangrado es del mismo punto", 1, splitMarkdownBlocks("1. uno\n\n   - a\n\n2. dos").size)
+    }
+
+    @Test fun aTableWaitsForItsHeader() {
+        assertTrue(isHalfTable("| a | b")); assertTrue(isHalfTable("| a | b |\n|---|"))
+        assertFalse(isHalfTable("| a | b |\n|---|:-:|")); assertFalse(isHalfTable("hola | b"))
+    }
+
+    @Test fun imagesAreOffUntilTheAppTrustsThem() {
+        assertFalse(GhostykitStyle().images("https://example.com/a.png"))
+        assertTrue(GhostykitStyle(images = { it.startsWith("https://example.com/") }).images("https://example.com/a.png"))
     }
 }
