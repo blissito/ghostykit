@@ -1,0 +1,5 @@
+# El paquete de Android (packages/android). La versión es la etiqueta que pide JitPack.
+jdk:
+  - openjdk17
+install:
+  - cd packages/android && ./gradlew :ghostykit:publishToMavenLocal -Pversion=$VERSION --no-configuration-cache

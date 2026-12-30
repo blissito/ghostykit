@@ -16,7 +16,7 @@ iOS 17+ and macOS 14+. Before iOS 18 the text keeps its pace but doesn't fade.
 
 ```yaml
 packages:
-  ghostykit: { url: https://github.com/blissito/ghostykit, from: VERSION }
+  ghostykit: { url: https://github.com/blissito/ghostykit, from: 0.21.7 }
 ```
 
 **Android.** See [`packages/android`](../packages/android).
