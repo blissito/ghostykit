@@ -69,6 +69,8 @@ export interface UsePilotOptions {
    * `state.caps.steer`. Sin steer, mandar mientras corre no hace nada.
    */
   steer?: boolean;
+  /** El servidor también toma archivos con el run vivo. Sin esto, un mensaje con archivos no sale mientras corre. */
+  steerFiles?: boolean;
   /**
    * Trae los mensajes anteriores a `before` (el cursor de `CUSTOM ghosty.history`), p. ej. del REST de
    * lectura de la app. Las páginas empiezan en un mensaje del usuario.
@@ -388,7 +390,7 @@ export function usePilot(transport: PilotTransport | null, opts: UsePilotOptions
         const code = err instanceof PilotHttpError ? err.code : undefined;
         // El run al que se quería sumar ya terminó: el mensaje sale como run normal.
         if (code === "run_not_live" && steering && userMsg) {
-          const { text } = fromUserMessage(userMsg.content);
+          const { text, attachments } = fromUserMessage(userMsg.content);
           let s = ref.current;
           for (let i = s.turns.length - 1; i >= 0; i--) {
             if (s.turns[i].role === "user" && s.turns[i].text === text) {
@@ -397,7 +399,7 @@ export function usePilot(transport: PilotTransport | null, opts: UsePilotOptions
             }
           }
           commit({ ...s, busy: false, turnStartedAt: 0, effects: [] });
-          return sendNew(text, []);
+          return sendNew(text, attachments);
         }
         // Ya no había nada que continuar (otro cliente lo hizo, o el hilo siguió): la franja se va sin error.
         if (code === "nothing_to_continue") {
@@ -573,18 +575,18 @@ export function usePilot(transport: PilotTransport | null, opts: UsePilotOptions
         return;
       }
       if (ref.current.busy) {
-        // Steer: el mensaje entra al run que corre (sólo texto).
+        // Steer: el mensaje entra al run que corre; con archivos, sólo si el servidor los toma (`steerFiles`).
         // Sin el id del run vivo, `steer: true` = «el run vivo del hilo».
         const live = liveRun.current ?? ref.current.runId ?? true;
-        if (!steerOn() || !text.trim() || attachments.length) return;
+        if (!steerOn() || (attachments.length ? !optsRef.current.steerFiles : !text.trim())) return;
         // El mensaje anterior aún no tiene respuesta: meter otro cortaría su envío. Se forma y entra en cuanto contesten.
         if (unheard.current) {
           early.current = true;
-          commit({ ...ref.current, queued: [...ref.current.queued, { text, tries: 0 }], effects: [] });
+          commit({ ...ref.current, queued: [...ref.current.queued, { text, ...(attachments.length ? { attachments } : {}), tries: 0 }], effects: [] });
           return;
         }
-        commit(beginSteer(ref.current, text));
-        await runNow({ messages: [userMessage(text, [])], forwardedProps: { steer: live } });
+        commit(beginSteer(ref.current, text, attachments));
+        await runNow({ messages: [userMessage(text, attachments)], forwardedProps: { steer: live } });
         return;
       }
       await sendNew(text, attachments);
@@ -617,21 +619,29 @@ export function usePilot(transport: PilotTransport | null, opts: UsePilotOptions
     [commit, runNow],
   );
 
+  // Con archivos salen de uno en uno: juntos pueden pasar del tope que acepta el servidor. Los demás entran en cuanto contesten.
+  const takeTurn = (s: PilotState) => {
+    const all = takeQueued(s);
+    if (!optsRef.current.steerFiles || !steerOn() || all.queued.length < 2 || !all.queued.some((q) => q.attachments?.length)) return all;
+    early.current = true;
+    return { state: { ...all.state, queued: all.queued.slice(1) }, queued: all.queued.slice(0, 1) };
+  };
+
   // Lo que se escribió antes de la primera respuesta entra al turno que ya corre (si ya terminó, sale como los demás).
   const earlyRef = useRef(() => {});
   earlyRef.current = () => {
     const s = ref.current;
-    if (!s.queued.length || !s.busy || !steerOn() || s.queued.some((q) => q.attachments?.length)) return;
-    const { state: next, queued } = takeQueued(s);
+    if (!s.queued.length || !s.busy || !steerOn() || (!optsRef.current.steerFiles && s.queued.some((q) => q.attachments?.length))) return;
+    const { state: next, queued } = takeTurn(s);
     commit(next);
-    void send(queued.map((q) => q.text).join("\n\n"));
+    void send(queued.map((q) => q.text).filter(Boolean).join("\n\n"), queued.flatMap((q) => q.attachments ?? []));
   };
 
   // Los mensajes en espera salen juntos, como un run normal, cuando ya no hay run ni tarjetas.
   flushRef.current = () => {
     const s = ref.current;
     if (!s.queued.length || s.busy || s.permissions.length || !transportRef.current) return;
-    const { state: next, queued } = takeQueued(s);
+    const { state: next, queued } = takeTurn(s);
     commit(next);
     const text = queued.map((q) => q.text).filter(Boolean).join("\n\n");
     const attachments = queued.flatMap((q) => q.attachments ?? []);

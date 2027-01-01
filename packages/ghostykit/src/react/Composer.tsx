@@ -92,6 +92,8 @@ export interface ComposerProps {
   busy?: boolean;
   /** ¿Se puede mandar texto con el turno en vuelo? (el servidor lo mete al turno). Default sí. */
   canSteer?: boolean;
+  /** ¿También archivos? Con esto, una foto en la caja deja el botón en «Mandar» y se pueden agregar con el turno en vuelo. Default no. */
+  steerFiles?: boolean;
   placeholder?: string;
   initialValue?: string;
   autoFocus?: boolean;
@@ -135,6 +137,7 @@ export function Composer({
   onStop,
   busy = false,
   canSteer = true,
+  steerFiles = false,
   placeholder,
   initialValue = "",
   autoFocus = true,
@@ -211,9 +214,11 @@ export function Composer({
     el.style.height = `${Math.min(el.scrollHeight, MAX_HEIGHT)}px`;
   }, [value]);
 
+  // Con el turno en vuelo los archivos sólo entran si quien recibe sabe tomarlos.
+  const filesOff = busy && !(canSteer && steerFiles);
   const addFiles = useCallback(
     (list: FileList | File[]) => {
-      if (busy) return;
+      if (filesOff) return;
       // Un archivo que se descarta EN SILENCIO se lee como «la aplicación no funciona».
       const rejected: string[] = [];
       setFiles((prev) => {
@@ -249,7 +254,7 @@ export function Composer({
       setNotice(rejected.length ? rejected.join(" · ") : null);
       ref.current?.focus({ preventScroll: true });
     },
-    [busy, canSeeImages, upload, maxFiles, maxFileMb, accept, t],
+    [filesOff, canSeeImages, upload, maxFiles, maxFileMb, accept, t],
   );
 
   // Soltar archivos en CUALQUIER parte: la capa cubre la pantalla mientras se arrastra. Sólo si lo
@@ -262,7 +267,7 @@ export function Composer({
       if (!hasFiles(e)) return;
       e.preventDefault();
       inside++;
-      if (!busy) setDragging(true);
+      if (!filesOff) setDragging(true);
     };
     const over = (e: DragEvent) => {
       if (hasFiles(e)) e.preventDefault();
@@ -289,7 +294,7 @@ export function Composer({
       window.removeEventListener("dragleave", leave);
       window.removeEventListener("drop", drop);
     };
-  }, [withFiles, busy, addFiles]);
+  }, [withFiles, filesOff, addFiles]);
 
   useImperativeHandle(
     handleRef,
@@ -326,7 +331,7 @@ export function Composer({
     const body = value.trim();
     if (!body && files.length === 0 && references.length === 0) return;
     // Con un run en vuelo no se manda nada (AG-UI no mete mensajes a un run vivo): primero detener.
-    if (busy && (files.length > 0 || !canSteer)) return;
+    if (busy && (!canSteer || (files.length > 0 && !steerFiles))) return;
     if (uploading) return;
     let atts: Attachment[] = [];
     if (files.length) setUploading(true);
@@ -447,7 +452,7 @@ export function Composer({
   };
 
   const sentAt = useRef(0);
-  const sendLive = busy && canSteer && files.length === 0 && Boolean(value.trim());
+  const sendLive = busy && canSteer && (files.length ? steerFiles : Boolean(value.trim()));
   const canSend = Boolean(value.trim() || files.length > 0 || references.length > 0);
   const pending = Boolean(value.trim() || files.length > 0), draftChange = useRef(onDraftChange);
   draftChange.current = onDraftChange;
@@ -600,7 +605,7 @@ export function Composer({
                     fileRef.current.accept = "image/*";
                     fileRef.current.click();
                   }}
-                  disabled={busy || !canSeeImages || files.length >= maxFiles}
+                  disabled={filesOff || !canSeeImages || files.length >= maxFiles}
                   aria-label={canSeeImages ? t.attachImage : t.noImages}
                   title={canSeeImages ? t.attachImage : t.noImages}
                   className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-text-secondary transition-colors hover:bg-background-secondary hover:text-text-primary disabled:opacity-30"
@@ -618,7 +623,7 @@ export function Composer({
                     fileRef.current.accept = accept ?? "";
                     fileRef.current.click();
                   }}
-                  disabled={busy || files.length >= maxFiles}
+                  disabled={filesOff || files.length >= maxFiles}
                   aria-label={t.attachFile}
                   title={t.attachFile}
                   className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-text-secondary transition-colors hover:bg-background-secondary hover:text-text-primary disabled:opacity-40"

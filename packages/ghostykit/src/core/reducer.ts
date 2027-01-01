@@ -434,8 +434,8 @@ export function beginSend(prev: PilotState, text: string, attachments: Attachmen
  * Steer: un mensaje del usuario mientras el run sigue. Su burbuja entra en el hilo y lo que el agente
  * diga después va en una respuesta nueva debajo; el run (y su reloj) siguen siendo los mismos.
  */
-export function beginSteer(prev: PilotState, text: string): PilotState {
-  return { ...prev, turns: [...prev.turns, { role: "user", text }], notice: null, openText: null, effects: [] };
+export function beginSteer(prev: PilotState, text: string, attachments: Attachment[] = []): PilotState {
+  return { ...prev, turns: [...prev.turns, { role: "user", text, ...(attachments.length ? { attachments } : {}) }], notice: null, openText: null, effects: [] };
 }
 
 /**

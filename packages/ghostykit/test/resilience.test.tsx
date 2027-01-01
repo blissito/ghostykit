@@ -224,6 +224,45 @@ describe("escribir otro antes de la primera respuesta", () => {
   });
 });
 
+describe("fotos con el run vivo (`steerFiles`)", () => {
+  const photo = (name: string) => ({ kind: "image", name, mimeType: "image/png", data: "iVBORw0KGgo=" }) as never;
+  const play = async (steerFiles: boolean) => {
+    const posts: { text: string; files: number; steer: unknown }[] = [];
+    let open!: () => void;
+    const gate = new Promise<void>((r) => (open = r));
+    const transport: PilotTransport = { async run(input, onEvent, signal) {
+      const send = onEvent as unknown as Send;
+      if (!input.messages.length) { send({ type: "RUN_STARTED" }); send({ type: "RUN_FINISHED", outcome: { type: "success" } }); return; }
+      const c = input.messages[0].content, parts = (Array.isArray(c) ? c : [{ type: "text", text: c }]) as { type: string; text?: string }[], n = posts.length;
+      posts.push({ text: parts.filter((p) => p.type === "text").map((p) => p.text).join(""), files: parts.filter((p) => p.type !== "text").length, steer: Boolean(input.forwardedProps?.steer) });
+      if (!n) await gate;
+      send({ type: "RUN_STARTED", runId: n ? input.forwardedProps?.steer ?? input.runId : input.runId });
+      if (n < 3) return void (await new Promise<void>((r) => signal!.addEventListener("abort", () => r())));
+      send({ type: "RUN_FINISHED", outcome: { type: "success" } });
+    } };
+    const { pilot, root } = await mount(transport, { threadId: THREAD, steer: true, steerFiles });
+    await act(async () => void pilot().send("uno"));
+    await act(async () => void pilot().send("dos", [photo("a"), photo("b"), photo("c")]));
+    await act(async () => void pilot().send("tres", [photo("d"), photo("e")]));
+    const queued = pilot().state.queued.length;
+    await act(async () => open());
+    await tick(60);
+    await act(async () => void pilot().send("", [photo("f")]));
+    await tick(30);
+    act(() => root.unmount());
+    return { posts, queued };
+  };
+  it("entran al turno de uno en uno, también sin texto", async () => {
+    const { posts, queued } = await play(true);
+    expect(queued).toBe(2);
+    expect(posts).toEqual([{ text: "uno", files: 0, steer: false }, { text: "dos", files: 3, steer: true }, { text: "tres", files: 2, steer: true }, { text: "", files: 1, steer: true }]);
+  });
+  it("sin la opción no salen, como antes", async () => {
+    const { posts, queued } = await play(false);
+    expect([posts.length, queued]).toEqual([1, 0]);
+  });
+});
+
 describe("keep: recargar no pierde nada", () => {
   it("lo que iba en camino: si no llegó sale con su id; si llegó, no", async () => {
     for (const arrived of [false, true]) {

@@ -53,6 +53,8 @@ export interface PilotoFeatures {
   duration?: boolean;
   /** Mandar con el run vivo (steer). Default: lo que diga el agente en `state.caps.steer`. */
   steer?: boolean;
+  /** Mandar también fotos y archivos con el run vivo: sólo si el servidor los toma. Default: no. */
+  steerFiles?: boolean;
   /**
    * Lo que el agente dice ANTES de cada herramienta como pasos con palomita («Reviso tus crons.»).
    * Default: sí. `false`: todo el texto es respuesta (los pasos siguen en su caja).
@@ -130,7 +132,7 @@ const ANCHOR_GAP = 24;
 
 export const Piloto = forwardRef<PilotoHandle, PilotoProps>(function Piloto(props, handle) {
   const { transport, pilot: external, locale = "es", theme = "light", features = {} } = props;
-  const own = usePilot(external ? null : transport, features.steer === undefined ? props : { ...props, steer: features.steer });
+  const own = usePilot(external ? null : transport, features.steer === undefined && features.steerFiles === undefined ? props : { ...props, ...(features.steer !== undefined && { steer: features.steer }), ...(features.steerFiles !== undefined && { steerFiles: features.steerFiles }) });
   const pilot = external ?? own;
   const { state } = pilot;
   const { turns, busy, error, notice, permissions, olderCount } = state;
@@ -519,6 +521,7 @@ export const Piloto = forwardRef<PilotoHandle, PilotoProps>(function Piloto(prop
         onStop={pilot.stop}
         busy={busy}
         canSteer={pilot.canSteer}
+        steerFiles={features.steerFiles}
         placeholder={placeholder}
         attachments={showFiles}
         upload={upload}
